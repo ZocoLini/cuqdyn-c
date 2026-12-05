@@ -26,4 +26,8 @@ target_link_libraries(
 foreach(bench_name bench_solve_ode)
     add_executable(${bench_name} ${bench_name}.c)
     target_link_libraries(${bench_name} PRIVATE cuqdyn-c bench_wrapper)
+    target_compile_definitions(
+        ${bench_name}
+        PRIVATE EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/example-files"
+    )
 endforeach()

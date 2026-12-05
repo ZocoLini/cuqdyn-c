@@ -1,0 +1,54 @@
+{
+  "name": "alpha-pinene-partobs",
+  "description": "Alpha-pinene with partial observability: states y0-y3 are measured at every time point and y4 is never measured. Mirrors the MATLAB example EXAMPLES/AP/run_AP_CUQDyn1Plus_partobs_example.m (alp, tolerances and the unweighted cost). The fully observed example of the original CUQDyn is example-files/alpha-pinene/.\n90% two-sided bands, as in the MATLAB runner\nn_params * 2000, as run_AP_CUQDyn1Plus_partobs_example.m uses (its HybridCov twin uses n_params * 4000)\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time\ntrue_parameters * 0.05 / * 5.0, point = 0.8 * true, matching the MATLAB runner (true = 5.93e-5, 2.96e-5, 2.05e-5, 2.75e-4, 4.0e-5)",
+  "tolerances": {
+    "rtol": 1e-6,
+    "atol": [1e-8, 1e-8, 1e-8, 1e-8, 1e-8]
+  },
+  "ode_expr": {
+    "y_count": 5,
+    "p_count": 5,
+    "expr": ["alpha-pinene"]
+  },
+  "alp": 0.05,
+  "bounds": {
+    "lb": [2.965e-06, 1.48e-06, 1.025e-06, 1.375e-05, 2.0e-06],
+    "ub": [2.965e-04, 1.48e-04, 1.025e-04, 1.375e-03, 2.0e-04]
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "local_search": 1,
+      "stopping_criteria": {
+        "maxevaluation": 1e4,
+        "maxtime": 1e10,
+        "vtr": 0
+      }
+    },
+    "method": {
+      "name": "eSS_seq",
+      "local_options": {
+        "solver": "dhc",
+        "tol": 2,
+        "evalmax": 500,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    },
+    "parallelization": {
+      "name": "cooperative",
+      "reception_threshold": 1,
+      "evals_threshold": 1000,
+      "mult_num_sendSol": 10,
+      "minimum_num_sendSol": 20,
+      "migration_max_time": 10
+    },
+    "init_solutions": [
+      [4.744e-05, 2.368e-05, 1.64e-05, 2.2e-04, 3.2e-05]
+    ]
+  }
+}

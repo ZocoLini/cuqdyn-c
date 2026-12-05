@@ -1,14 +1,9 @@
-use crate::context::CuqdynConfigRs;
+use crate::config::{CuqdynConfigRs, Invalid};
 use fee::{prelude::*, EmptyResolver, IVRpn, IndexedResolver};
 use std::env;
 
 pub trait Model {
     fn eval(&mut self, t: f64, y: &[f64], ydot: &mut [f64], p: &[f64]);
-}
-
-struct DefaultModel;
-impl Model for DefaultModel {
-    fn eval(&mut self, _t: f64, _y: &[f64], _ydot: &mut [f64], _p: &[f64]) {}
 }
 
 type ModelContext = Context<
@@ -26,7 +21,9 @@ struct GenericModel<'e> {
 }
 
 impl<'e> GenericModel<'e> {
-    fn new(cuqdyn_conf: &'e CuqdynConfigRs) -> Self {
+    /// Compiles every equation, so a typo is reported while the configuration
+    /// is loaded instead of aborting the process later.
+    fn new(cuqdyn_conf: &'e CuqdynConfigRs) -> Result<Self, Invalid> {
         let mut var_resolver = fee::IndexedResolver::new();
 
         let p_count = *cuqdyn_conf.ode_expr().p_count();
@@ -49,16 +46,19 @@ impl<'e> GenericModel<'e> {
 
         let mut exprs = Vec::new();
 
-        for s in cuqdyn_conf.ode_expr().expr().iter() {
-            let expr = Expr::compile(s, &ctx).unwrap_or_else(|_| panic!("unable to compile {}", s));
+        for (i, s) in cuqdyn_conf.ode_expr().expr().iter().enumerate() {
+            let expr = Expr::compile(s, &ctx).map_err(|e| Invalid {
+                path: format!("ode_expr.expr[{}]", i),
+                message: format!("unable to compile {:?}: {:?}", s, e),
+            })?;
             exprs.push(expr);
         }
 
-        Self {
+        Ok(Self {
             exprs,
             ctx,
             stack: Vec::with_capacity(2),
-        }
+        })
     }
 }
 
@@ -158,15 +158,54 @@ impl Model for Nfkb {
     }
 }
 
-pub fn build_default_model() -> Box<dyn Model> {
-    Box::new(DefaultModel)
+/// The hard-coded models, selected by putting their identifier in
+/// `ode_expr.expr` instead of the equations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompiledModel {
+    Nfkb,
+    LotkaVolterra,
+    AlphaPinene,
 }
 
-pub fn build_model(model: &str, cuqdyn_conf: &'static CuqdynConfigRs) -> Box<dyn Model + 'static> {
-    match model {
-        "nfkb" => Box::new(Nfkb),
-        "lotka-volterra" => Box::new(LotkaVolterra),
-        "alpha-pinene" | "α-pinene" => Box::new(AlphaPinene),
-        _ => Box::new(GenericModel::new(cuqdyn_conf)),
+impl CompiledModel {
+    pub fn from_identifier(name: &str) -> Option<Self> {
+        match name {
+            "nfkb" => Some(Self::Nfkb),
+            "lotka-volterra" => Some(Self::LotkaVolterra),
+            "alpha-pinene" | "α-pinene" => Some(Self::AlphaPinene),
+            _ => None,
+        }
     }
+
+    /// (y_count, p_count) the model is written for. The validator checks the
+    /// configuration against it, since the compiled models index y and p
+    /// directly.
+    pub fn dims(self) -> (i32, i32) {
+        match self {
+            Self::Nfkb => (15, 29),
+            Self::LotkaVolterra => (2, 4),
+            Self::AlphaPinene => (5, 5),
+        }
+    }
+
+    fn build(self) -> Box<dyn Model> {
+        match self {
+            Self::Nfkb => Box::new(Nfkb),
+            Self::LotkaVolterra => Box::new(LotkaVolterra),
+            Self::AlphaPinene => Box::new(AlphaPinene),
+        }
+    }
+}
+
+/// Builds the model a configuration describes: a compiled model when its
+/// identifier is the only string in `ode_expr.expr`, the generic expression
+/// evaluator otherwise.
+pub fn build_model<'e>(cuqdyn_conf: &'e CuqdynConfigRs) -> Result<Box<dyn Model + 'e>, Invalid> {
+    let expr = cuqdyn_conf.ode_expr().expr();
+    if expr.len() == 1 {
+        if let Some(model) = CompiledModel::from_identifier(&expr[0]) {
+            return Ok(model.build());
+        }
+    }
+    Ok(Box::new(GenericModel::new(cuqdyn_conf)?))
 }

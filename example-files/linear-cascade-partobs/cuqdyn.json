@@ -1,0 +1,60 @@
+{
+  "name": "linear-cascade-partobs",
+  "description": "Two-state irreversible linear cascade with partial observability: only the downstream state (y1) is measured, y0 stays hidden. The analytic solution makes this the cheapest end-to-end check.\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time",
+  "tolerances": {
+    "rtol": 1e-9,
+    "atol": [1e-11, 1e-11]
+  },
+  "ode_expr": {
+    "y_count": 2,
+    "p_count": 2,
+    "expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1"]
+  },
+  "y0": [10, 0],
+  "alp": 0.025,
+  "cost": {
+    "residual_model": "known_sigma",
+    "sigma": [0.1759373985003693],
+    "sigma_is_known": true
+  },
+  "bounds": {
+    "lb": [0.070, 0.024],
+    "ub": [1.050, 0.360]
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "local_search": 1,
+      "stopping_criteria": {
+        "maxevaluation": 1000,
+        "maxtime": 1e10,
+        "vtr": 0
+      }
+    },
+    "method": {
+      "name": "eSS_seq",
+      "local_options": {
+        "solver": "dhc",
+        "tol": 2,
+        "evalmax": 200,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    },
+    "parallelization": {
+      "name": "cooperative",
+      "reception_threshold": 1,
+      "evals_threshold": 1000,
+      "mult_num_sendSol": 10,
+      "minimum_num_sendSol": 20,
+      "migration_max_time": 10
+    },
+    "init_solutions": [
+      [0.2625, 0.162]
+    ]
+  }
+}

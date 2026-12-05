@@ -1,0 +1,54 @@
+{
+  "name": "alpha-pinene",
+  "description": "as CUQDyn/Matlab/Alpha-pinene/CUQDyn1.m: alp = 0.05\n3000, as CUQDyn/Matlab/Alpha-pinene/CUQDyn1.m (opts.maxeval = 3e3)\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time",
+  "tolerances": {
+    "rtol": 1e-4,
+    "atol": [1e-16, 1e-16, 1e-16, 1e-16, 1e-16]
+  },
+  "ode_expr": {
+    "y_count": 5,
+    "p_count": 5,
+    "expr": ["alpha-pinene"]
+  },
+  "alp": 0.05,
+  "bounds": {
+    "lb": [0, 0, 0, 0, 0],
+    "ub": [1, 1, 1, 1, 1]
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "local_search": 1,
+      "stopping_criteria": {
+        "maxevaluation": 3000,
+        "maxtime": 1e10,
+        "vtr": 0
+      }
+    },
+    "method": {
+      "name": "eSS_seq",
+      "local_options": {
+        "solver": "dhc",
+        "tol": 2,
+        "evalmax": 500,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    },
+    "parallelization": {
+      "name": "cooperative",
+      "reception_threshold": 1,
+      "evals_threshold": 1000,
+      "mult_num_sendSol": 10,
+      "minimum_num_sendSol": 20,
+      "migration_max_time": 10
+    },
+    "init_solutions": [
+      [1, 1, 1, 1, 1]
+    ]
+  }
+}

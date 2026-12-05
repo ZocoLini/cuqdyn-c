@@ -1,10 +1,14 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#include <stddef.h>
+
 /*
  * These structs mirror the #[repr(C)] definitions in cuqdyn-rs/src/context.rs
- * field for field. A change here needs the same change there; the layout is
- * exercised by comparing_rs_struct_to_c_struct_test on the Rust side.
+ * field for field. A change here needs the same change there.
+ * comparing_rs_struct_to_c_struct_test only compares the Rust structs with each
+ * other; cuqdyn_conf_layout() exports the Rust field offsets so that C can check
+ * them against these structs.
  */
 
 typedef struct
@@ -71,10 +75,27 @@ typedef struct
 
 typedef void *CuqDynContext;
 
-CuqDynContext init_cuqdyn_context_from_file(const char *filename);
-CuqDynContext get_cuqdyn_context();
+struct SacessConf;
 
-extern CuqdynConf *get_cuqdyn_conf(CuqDynContext context);
-extern void destroy_cuqdyn_context(CuqDynContext context);
+/*
+ * Exports of cuqdyn-rs (modules/cuqdyn-rs/src/lib.rs), declared with their exact
+ * Rust signatures so that a mismatch is a compile error.
+ */
+
+/// Reads the JSON configuration and the optional solver-only override (NULL for
+/// none). On error it prints the file, the key and the reason, and returns NULL.
+CuqDynContext build_cuqdyn_context_from_file(const char *config, const char *solver_override);
+void destroy_cuqdyn_context(CuqDynContext context);
+CuqdynConf *get_cuqdyn_conf(CuqDynContext context);
+/// Optimiser settings for sacess, borrowed from the context. NULL for a NULL context.
+const struct SacessConf *get_sacess_conf(CuqDynContext context);
+void eval_f_exprs(double t, double *y, double *ydot, double *params, CuqDynContext context);
+/// Copy at most n field offsets into offsets and return the struct size.
+size_t sacess_conf_layout(size_t *offsets, size_t n);
+size_t cuqdyn_conf_layout(size_t *offsets, size_t n);
+
+/// Builds the process-wide context; see build_cuqdyn_context_from_file.
+CuqDynContext init_cuqdyn_context_from_file(const char *config, const char *solver_override);
+CuqDynContext get_cuqdyn_context();
 
 #endif // CONFIG_H

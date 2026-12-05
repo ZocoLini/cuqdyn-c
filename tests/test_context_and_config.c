@@ -6,7 +6,9 @@
 
 int main()
 {
-    CuqDynContext context = init_cuqdyn_context_from_file(example_conf("logistic"));
+    CuqDynContext context = init_cuqdyn_context_from_file(example_conf("logistic"), NULL);
+
+    assert(context != NULL);
 
     CuqdynConf *config = get_cuqdyn_conf(context);
 

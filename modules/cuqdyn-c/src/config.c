@@ -4,11 +4,9 @@
 
 static CuqDynContext context = NULL;
 
-extern CuqDynContext build_cuqdyn_context_from_file(const char *filename);
-
-CuqDynContext init_cuqdyn_context_from_file(const char *filename)
+CuqDynContext init_cuqdyn_context_from_file(const char *config, const char *solver_override)
 {
-    context = build_cuqdyn_context_from_file(filename);
+    context = build_cuqdyn_context_from_file(config, solver_override);
     return context;
 }
 

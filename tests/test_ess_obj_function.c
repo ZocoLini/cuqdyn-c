@@ -23,7 +23,7 @@ int main(int argc, char **argv)
     (void) argv;
 #endif
 
-    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(MODEL));
+    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(MODEL), NULL);
 
     CuqdynData data;
     assert(read_data_file(example_data(MODEL), &data) == 0);

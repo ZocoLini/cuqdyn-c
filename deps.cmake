@@ -49,6 +49,6 @@ set(RUST_TARGET_DIR "${RUST_LIB_DIR}/target/release")
 add_custom_target(
     rust_lib
     ALL
-    COMMAND cargo build --release
+    COMMAND cargo build --release --locked
     WORKING_DIRECTORY ${RUST_LIB_DIR}
 )

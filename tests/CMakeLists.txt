@@ -61,3 +61,24 @@ add_test(
     NAME test_module_version
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_module_version.sh
 )
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(
+        NAME test_converter
+        COMMAND
+            bash ${CMAKE_CURRENT_SOURCE_DIR}/test_converter.sh
+            ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}
+    )
+endif()
+
+# The Rust tests share the crate's target directory, so they run from the
+# serial build only and the two builds never race on it.
+find_program(CARGO cargo)
+if(CARGO AND NOT CUQDYN_MPI)
+    add_test(
+        NAME cuqdyn_rs_cargo_test
+        COMMAND ${CARGO} test --release --locked
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/modules/cuqdyn-rs
+    )
+endif()

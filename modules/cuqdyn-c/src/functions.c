@@ -12,8 +12,6 @@
 #include "ode_solver.h"
 #include "sundials/sundials_types.h"
 
-extern void eval_f_exprs(sunrealtype t, sunrealtype *y, sunrealtype *ydot, sunrealtype *params, CuqDynContext context);
-
 int ode_model_fun(sunrealtype t, N_Vector y, N_Vector ydot, void *user_data)
 {
     CuqdynConf *conf = get_cuqdyn_conf(get_cuqdyn_context());

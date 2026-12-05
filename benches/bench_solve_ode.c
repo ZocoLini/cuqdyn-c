@@ -2,9 +2,15 @@
 #include "bench_wrapper.h"
 #include "config.h"
 
+#include <stdio.h>
+
 int main()
 {
-    CuqDynContext context = init_cuqdyn_context_from_file("");
+    CuqDynContext context = init_cuqdyn_context_from_file(EXAMPLES_DIR "/logistic/cuqdyn.json", NULL);
+    if (context == NULL)
+    {
+        return 1;
+    }
 
     BenchFunc funcs[] = {};
 

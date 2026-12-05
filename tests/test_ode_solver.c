@@ -111,7 +111,7 @@ static N_Vector to_vector(const sunrealtype *values, const int len)
 
 static void run_scenario(const Scenario *scenario)
 {
-    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model));
+    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model), NULL);
 
     N_Vector times = to_vector(scenario->times, scenario->n_times);
     N_Vector parameters = to_vector(scenario->parameters, scenario->n_parameters);

@@ -80,7 +80,7 @@ int handle_solve(int argc, char *argv[])
         return 1;
     }
 
-    if (init_cuqdyn_context_from_file(cuqdyn_config_file) == NULL)
+    if (init_cuqdyn_context_from_file(cuqdyn_config_file, NULL) == NULL)
     {
         fprintf(stderr, "ERROR: Failed to read cuqdyn config file %s\n", cuqdyn_config_file);
         return 1;
