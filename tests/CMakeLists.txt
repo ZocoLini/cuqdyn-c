@@ -23,6 +23,7 @@ foreach(
     test_context_and_config
     test_example_configs
     test_config_errors
+    test_sacess_log
 )
     add_executable(${test_name} ${test_name}.c)
     target_link_libraries(${test_name} cuqdyn-c)
@@ -60,6 +61,10 @@ foreach(
         )
     endif()
 endforeach()
+
+# test_sacess_log checks the log output of the build it is in, so it sees the
+# same switch as sacess.
+target_compile_definitions(test_sacess_log PRIVATE $<$<CONFIG:Debug>:SACESS_LOG_ENABLED>)
 
 add_test(
     NAME test_module_version

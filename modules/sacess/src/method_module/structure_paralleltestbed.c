@@ -14,6 +14,7 @@
 #include <input/input_module.h>
 #include <math.h>
 #include <method_module/structure_paralleltestbed.h>
+#include <output/sacess_log.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -147,6 +148,7 @@ int create_expetiment_struct(const SacessConf *conf, experiment_total *exptotal,
     exptotal->observed_idx = NULL;
 
     exptotal->execution.idp = id;
+    sacess_log_set_process(id);
     exptotal->execution.NPROC = NPROC;
 #ifdef MPI
     exptotal->execution.comm = comm;
