@@ -41,7 +41,7 @@ static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);
 
 static void run_scenario(const Scenario *scenario)
 {
-    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model), NULL);
+    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model), example_solver_override(scenario->model));
 
     CuqdynData data;
     assert(read_data_file(example_data(scenario->model), &data) == 0);
@@ -50,7 +50,7 @@ static void run_scenario(const Scenario *scenario)
     SUNMatrix yexp = data.observed_data;
     N_Vector initial_values = copy_matrix_column(yexp, 0, 0, SM_ROWS_D(yexp));
 
-    N_Vector xbest = execute_ess_solver(example_sacess_conf(scenario->model), OUTPUT_PATH, texp, yexp, initial_values,
+    N_Vector xbest = execute_ess_solver(get_sacess_conf(context), OUTPUT_PATH, texp, yexp, initial_values,
                                         NULL, data.observed_idx, ESS_COMM_WORLD);
 
     for (int i = 0; i < scenario->n_parameters; ++i)

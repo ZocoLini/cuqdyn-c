@@ -15,17 +15,12 @@
 #include <mpi.h>
 #endif
 
-#ifdef SACESS_OPENMP
-#include <omp.h>
-#endif
-
-N_Vector execute_ess_solver(const char *file, const char *path, N_Vector texp, SUNMatrix yexp,
+N_Vector execute_ess_solver(const struct SacessConf *sacess_conf, const char *path, N_Vector texp, SUNMatrix yexp,
                             N_Vector initial_condition, N_Vector initial_params, int *observed_idx, EssComm comm)
 {
-    int error, NPROC_OPENMP;
     experiment_total *exptotal;
     result_solver result;
-    int first, init;
+    int init;
 
     int nproc;
     int rank;
@@ -40,47 +35,9 @@ N_Vector execute_ess_solver(const char *file, const char *path, N_Vector texp, S
     rank = 0;
 #endif
 
-#ifdef SACESS_OPENMP
-#pragma omp parallel
-    {
-        NPROC_OPENMP = omp_get_num_threads();
-    }
-
-    exptotal = (experiment_total *) malloc(NPROC_OPENMP * sizeof(experiment_total));
-    init = 1;
-    for (int i = 0; i < NPROC_OPENMP; i++)
-    {
-        // PARSE THE OPTIONS OF THE SOLVER
-        create_expetiment_struct(file, &(exptotal[i]), nproc, rank, path, init, texp, yexp, initial_condition, comm);
-        logandtranslation_(&exptotal[i]);
-        if (initial_params != NULL)
-        {
-            for (int j = 0; j < NV_LENGTH_S(initial_params); j++)
-            {
-                exptotal[i].test.bench.X0[0][j] = NV_Ith_S(initial_params, j) / conf->time_scaling;
-            }
-        }
-        init = 0;
-    }
-
-    // INIT MESSAGE
-    if ((rank == 0))
-    {
-        init_message(nproc, &(exptotal[0]), NPROC_OPENMP);
-    }
-    // INIT BENCHMARK
-    // first = 1;
-    // for (int i = 0; i < NPROC_OPENMP; i++)
-    // {
-    //     func = setup_benchmark(&(exptotal[i]), rank, &first);
-    // }
-
-    init_result_data(&result, exptotal[0].test.bench.dim);
-
-#else
     exptotal = (experiment_total *) malloc(sizeof(experiment_total));
     init = 1;
-    create_expetiment_struct(file, &exptotal[0], nproc, rank, path, init, texp, yexp, initial_condition, comm);
+    create_expetiment_struct(sacess_conf, &exptotal[0], nproc, rank, path, init, texp, yexp, initial_condition, comm);
     logandtranslation_(&exptotal[0]);
 
     if (initial_params != NULL)
@@ -94,7 +51,6 @@ N_Vector execute_ess_solver(const char *file, const char *path, N_Vector texp, S
     // INIT RESULT STRUCT
     init_result_data(&result, exptotal->test.bench.dim);
 
-#endif
     for (int i = 0; i < conf->ode_expr.p_count; ++i)
     {
         exptotal[0].test.bench.min_dom[i] /= conf->time_scaling;

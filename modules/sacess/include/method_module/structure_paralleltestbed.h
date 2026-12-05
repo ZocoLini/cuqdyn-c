@@ -349,7 +349,8 @@ extern "C" {
     } output_function;
 
 
-    int create_expetiment_struct(const char *file, experiment_total *exptotal, int NPROC, int id,  const char *path, int init, N_Vector texp, SUNMatrix yexp, N_Vector initial_values, SacessComm comm);
+    struct SacessConf;
+    int create_expetiment_struct(const struct SacessConf *conf, experiment_total *exptotal, int NPROC, int id,  const char *path, int init, N_Vector texp, SUNMatrix yexp, N_Vector initial_values, SacessComm comm);
 
 void init_result_data(result_solver *, int);
 

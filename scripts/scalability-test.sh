@@ -34,7 +34,6 @@ for VARIANT in "${VARIANTS[@]}"; do
 
       ./build-"$VARIANT"/modules/cli/cli solve \
         -c example-files/"$EXAMPLE"/cuqdyn.json \
-        -s example-files/"$EXAMPLE"/sacess-"$VARIANT".xml \
         -d example-files/"$EXAMPLE"/data.txt \
         -o "output/scalability/$VARIANT/$R"
 
@@ -52,7 +51,7 @@ for VARIANT in "${VARIANTS[@]}"; do
 
         srun --ntasks="$PROCS" --cpus-per-task=1 ./build-"$VARIANT"/modules/cli/cli solve \
           -c example-files/"$EXAMPLE"/cuqdyn.json \
-          -s example-files/"$EXAMPLE"/sacess-"$VARIANT".xml \
+          -s example-files/"$EXAMPLE"/sacess-mpi.json \
           -d example-files/"$EXAMPLE"/data.txt \
           -o "output/scalability/$VARIANT/$PROCS/$R"
 

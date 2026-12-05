@@ -43,15 +43,14 @@ static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);
 static void run_scenario(const Scenario *scenario, int rank)
 {
     const char *cuqdyn_config_file = example_conf(scenario->model);
-    const char *sacess_config_file = example_sacess_conf(scenario->model);
     const char *data_file = example_data(scenario->model);
 
     // Written inside the build tree so a test run never dirties the examples.
     const char *output_file = "cuqdyn_output";
 
-    CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file, NULL);
+    CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file, example_solver_override(scenario->model));
 
-    CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, sacess_config_file, output_file);
+    CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, output_file);
 
     // Under MPI only rank 0 gathers the leave-one-out ensemble and builds the
     // result; every other rank hands its share over and gets NULL back.

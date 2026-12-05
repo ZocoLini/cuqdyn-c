@@ -74,15 +74,10 @@ int handle_solve(int argc, char *argv[])
         return 1;
     }
 
-    if (sacess_config_file == NULL)
+    // -s is optional: its opt_solver replaces the one in the -c file.
+    if (init_cuqdyn_context_from_file(cuqdyn_config_file, sacess_config_file) == NULL)
     {
-        fprintf(stderr, "ERROR: sacess config file not specified. Use -s option.\n");
-        return 1;
-    }
-
-    if (init_cuqdyn_context_from_file(cuqdyn_config_file, NULL) == NULL)
-    {
-        fprintf(stderr, "ERROR: Failed to read cuqdyn config file %s\n", cuqdyn_config_file);
+        fprintf(stderr, "ERROR: Failed to read the configuration\n");
         return 1;
     }
 
@@ -112,7 +107,7 @@ int handle_solve(int argc, char *argv[])
     int nproc = 1;
 #endif
 
-    CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, sacess_config_file, output_dir);
+    CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, output_dir);
 
     if (cuqdyn_result == NULL)
     {

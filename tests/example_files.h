@@ -22,10 +22,16 @@ static const char *example_file(const char *model, const char *file)
 
 static const char *example_conf(const char *model) { return example_file(model, "cuqdyn.json"); }
 
+/// The -s file of a run: an MPI build runs SaCeSS, which the examples ship in sacess-mpi.json; the serial build
+/// runs the eSS_seq of cuqdyn.json as it is.
 #ifdef MPI
-static const char *example_sacess_conf(const char *model) { return example_file(model, "sacess-mpi.xml"); }
+static const char *example_solver_override(const char *model) { return example_file(model, "sacess-mpi.json"); }
 #else
-static const char *example_sacess_conf(const char *model) { return example_file(model, "sacess-serial.xml"); }
+static const char *example_solver_override(const char *model)
+{
+    (void) model;
+    return NULL;
+}
 #endif
 
 static const char *example_data(const char *model) { return example_file(model, "data.txt"); }

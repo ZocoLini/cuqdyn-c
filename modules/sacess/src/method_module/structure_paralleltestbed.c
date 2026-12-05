@@ -110,13 +110,17 @@ int returnfailevals_(void *exp_){
 
 }
 
-int create_expetiment_struct(const char *file, experiment_total *exptotal, int NPROC, int id,  const char *path, int init,
+int create_expetiment_struct(const SacessConf *conf, experiment_total *exptotal, int NPROC, int id,  const char *path, int init,
     N_Vector texp, SUNMatrix yexp, N_Vector initial_values, SacessComm comm){
     int error, counter;
 	exptotal->test.bench.max_dom = NULL;
 	exptotal->test.bench.min_dom = NULL;
 	exptotal->test.bench.CL = NULL;
 	exptotal->test.bench.CU = NULL;
+	exptotal->test.bench.X0 = NULL;
+	exptotal->test.bench.F0 = NULL;
+	exptotal->test.bench.type = NULL;
+	exptotal->execution.nameMatlab = NULL;
 	exptotal->methodDE = NULL;
 	exptotal->methodScatterSearch = NULL;
 	exptotal->par_st = NULL;
@@ -150,7 +154,6 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
     (void) comm;
 #endif
     exptotal->execution.file = (char *) calloc(300,sizeof(char));
-    strcpy(exptotal->execution.file,file);
 
     exptotal->test.output_graph = (char *) calloc(1000, sizeof(char));
     strcpy(exptotal->test.output_graph,path);
@@ -178,10 +181,9 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
 #ifdef MPI
     MPI_Bcast(exptotal->test.output_graph, 1000, MPI_CHAR, 0, exptotal->execution.comm);
 #endif
-    if (load_configuration_XML(file, exptotal) == 0 ) {
-        if (id == 0)
-            printf(" Error in load configuration\n\n");
-        exit(0);
+    // load_configuration has already said why.
+    if (load_configuration(conf, exptotal) == 0 ) {
+        exit(1);
     }
 
     exptotal->execution.failevals = 0;

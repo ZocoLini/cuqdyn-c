@@ -60,7 +60,7 @@ int execute_Solver(experiment_total *exp1, result_solver *result, void *(*functi
     // run, see execution.comm. The parallel methods need more than two of them:
     // with two, one would be the master and the other its only slave. Below
     // that the first rank runs the sequential eSS alone and hands its result to
-    // the others. The config itself cannot ask for it, see load_configuration_XML.
+    // the others. The config itself cannot ask for it, see load_configuration.
 #ifdef MPI
     if (exp1->execution.NPROC > 2 && exp1->methodScatterSearch != NULL)
     {

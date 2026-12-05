@@ -34,13 +34,6 @@ target_include_directories(sacess
         include/method_module_fortran
 
         ${GSL_INCLUDE_DIR}
-
-        ${PROJECT_SOURCE_DIR}/deps/xml2-2.9.1/include
-)
-
-target_link_directories(sacess
-        PUBLIC
-        ${PROJECT_SOURCE_DIR}/deps/xml2-2.9.1/lib
 )
 
 target_link_libraries(sacess
@@ -48,7 +41,6 @@ target_link_libraries(sacess
         SUNDIALS::nvecserial
         SUNDIALS::cvodes
         SUNDIALS::sunmatrixdense
-        xml2
 
         ${GSL_LIBRARY}
 )

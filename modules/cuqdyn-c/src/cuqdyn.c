@@ -97,7 +97,7 @@ void destroy_cuqdyn_result(CuqdynResult *result)
     free(result);
 }
 
-CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, const char *output_file)
+CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 {
     int rank;
 
@@ -109,6 +109,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
     rank = 0;
 #endif
     CuqdynConf *config = get_cuqdyn_conf(get_cuqdyn_context());
+    const struct SacessConf *sacess_conf = get_sacess_conf(get_cuqdyn_context());
 
     CuqdynData data;
     if (read_data_file(data_file, &data) != 0)
@@ -189,7 +190,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
 
         N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
 
-        N_Vector predicted_params = execute_ess_solver(sacess_conf_file, output_file, texp, yexp, tmp_initial_condition,
+        N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
                                                        NULL, data.observed_idx, ESS_COMM_WORLD);
 
         // The solver dimension comes from the sacess config while p_count comes
@@ -244,7 +245,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
 
         N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
 
-        N_Vector predicted_params = execute_ess_solver(sacess_conf_file, output_file, texp, yexp, tmp_initial_condition,
+        N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
                                                        initial_params, data.observed_idx, group_comm);
 
         // Only the leader of a group hands the refit on.
