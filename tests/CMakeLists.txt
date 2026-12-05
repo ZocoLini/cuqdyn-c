@@ -21,13 +21,17 @@ foreach(
     test_ess_obj_function
     test_cuqdyn_algo
     test_context_and_config
+    test_example_configs
+    test_config_errors
 )
     add_executable(${test_name} ${test_name}.c)
     target_link_libraries(${test_name} cuqdyn-c)
     target_compile_options(${test_name} PRIVATE -O0 -g -UNDEBUG)
     target_compile_definitions(
         ${test_name}
-        PRIVATE EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/example-files"
+        PRIVATE
+            EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/example-files"
+            TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     )
 
     set(registered)

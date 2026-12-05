@@ -11,6 +11,7 @@
 #include "config.h"
 #include "matlab.h"
 #include "ode_solver.h"
+#include "run_config.h"
 #include "sunmatrix/sunmatrix_dense.h"
 #include "uq_bands.h"
 #ifdef MPI
@@ -118,6 +119,15 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         exit(1);
     }
 
+    // Every rank checks and stops on its own, before any fit, so none is left
+    // waiting in a broadcast for a rank that has already exited.
+    char check_msg[512];
+    if (cuqdyn_check_run_config(config, sacess_conf, &data, check_msg, sizeof(check_msg)) != 0)
+    {
+        fprintf(stderr, "ERROR: invalid configuration for %s: %s\n", data_file, check_msg);
+        exit(1);
+    }
+
     N_Vector times = data.times;
     TransposedObservedData observed_data = data.observed_data;
     const int n_obs = data.n_obs;
@@ -192,35 +202,6 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 
         N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
                                                        NULL, data.observed_idx, ESS_COMM_WORLD);
-
-        // The solver dimension comes from the sacess config while p_count comes
-        // from the cuqdyn config. A mismatch used to overflow initial_params.
-        // Every rank reads the same configs, so they all bail out together.
-        if (NV_LENGTH_S(predicted_params) != NV_LENGTH_S(initial_params))
-        {
-            if (rank == 0)
-            {
-                fprintf(stderr,
-                        "ERROR: the sacess config declares %ld decision variables but the cuqdyn config declares "
-                        "p_count=%ld. They must match.\n",
-                        NV_LENGTH_S(predicted_params), NV_LENGTH_S(initial_params));
-            }
-            N_VDestroy(predicted_params);
-            N_VDestroy(texp);
-            SUNMatDestroy(yexp);
-            N_VDestroy(tmp_initial_condition);
-            N_VDestroy(initial_condition);
-            N_VDestroy(scaled_times);
-            N_VDestroy(initial_params);
-            destroy_matrix_array(media_matrix);
-            SUNMatDestroy(resid_loo);
-            SUNMatDestroy(predicted_params_matrix);
-            destroy_cuqdyn_data(&data);
-#ifdef MPI
-            MPI_Comm_free(&group_comm);
-#endif
-            return NULL;
-        }
 
         memcpy(NV_DATA_S(initial_params), NV_DATA_S(predicted_params),
                NV_LENGTH_S(predicted_params) * sizeof(sunrealtype));

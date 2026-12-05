@@ -1,0 +1,36 @@
+{
+  "name": "sacess-no-parallelization",
+  "description": "logistic sacess-mpi.json without its parallelization block",
+  "bounds": {
+    "lb": [0, 0],
+    "ub": [1, 200]
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "local_search": 1,
+      "stopping_criteria": {
+        "maxevaluation": 15000,
+        "maxtime": 1e10,
+        "vtr": 0
+      }
+    },
+    "method": {
+      "name": "SaCeSS",
+      "local_options": {
+        "solver": "dhc",
+        "tol": 2,
+        "evalmax": 200,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    },
+    "init_solutions": [
+      [0.5, 150]
+    ]
+  }
+}

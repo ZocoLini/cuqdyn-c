@@ -43,9 +43,19 @@ int read_data_file(const char *data_file, CuqdynData *data)
 
     memset(data, 0, sizeof(CuqdynData));
 
+    // The header sizes every allocation below, so it is checked before any of
+    // them. One row is let through: cuqdyn_check_run_config says why that is
+    // not enough, with the configuration in hand.
     long rows, cols;
-    fscanf(f, "%ld", &rows);
-    fscanf(f, "%ld", &cols);
+    if (fscanf(f, "%ld", &rows) != 1 || fscanf(f, "%ld", &cols) != 1 || rows < 1 || cols < 2)
+    {
+        fprintf(stderr,
+                "ERROR: %s: the first line must give the number of rows (at least 1) and of columns "
+                "(time plus at least one state)\n",
+                data_file);
+        fclose(f);
+        return 1;
+    }
 
     const long n_states = cols - 1;
 
@@ -63,13 +73,19 @@ int read_data_file(const char *data_file, CuqdynData *data)
     // Column 0 is the initial condition: needed for every state whether or not
     // it is ever measured again, and never held out, so it says nothing about
     // observability.
-    fscanf(f, "%lf", &tmp);
+    if (fscanf(f, "%lf", &tmp) != 1)
+    {
+        goto short_file;
+    }
     data_t[0] = tmp;
     sunrealtype *first_column = ((SUNMatrixContent_Dense) data->all_state_data->content)->cols[0];
 
     for (int j = 0; j < n_states; ++j)
     {
-        fscanf(f, "%lf", &tmp);
+        if (fscanf(f, "%lf", &tmp) != 1)
+        {
+            goto short_file;
+        }
         first_column[j] = tmp;
         NV_Ith_S(data->initial_values, j) = tmp;
     }
@@ -78,13 +94,19 @@ int read_data_file(const char *data_file, CuqdynData *data)
     // scanf reads NaN as a NaN double, so nothing here needs a special case.
     for (int i = 1; i < rows; ++i)
     {
-        fscanf(f, "%lf", &tmp);
+        if (fscanf(f, "%lf", &tmp) != 1)
+        {
+            goto short_file;
+        }
         data_t[i] = tmp;
         sunrealtype *data_yi = ((SUNMatrixContent_Dense) data->all_state_data->content)->cols[i];
 
         for (int j = 0; j < n_states; ++j)
         {
-            fscanf(f, "%lf", &tmp);
+            if (fscanf(f, "%lf", &tmp) != 1)
+            {
+                goto short_file;
+            }
             data_yi[j] = tmp;
 
             if (isnan(tmp))
@@ -155,4 +177,12 @@ int read_data_file(const char *data_file, CuqdynData *data)
     }
 
     return 0;
+
+short_file:
+    fprintf(stderr, "ERROR: %s: fewer numbers than the %ld rows x %ld columns its first line gives\n", data_file, rows,
+            cols);
+    fclose(f);
+    free(nan_count);
+    destroy_cuqdyn_data(data);
+    return 1;
 }
