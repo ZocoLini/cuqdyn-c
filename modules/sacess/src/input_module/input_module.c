@@ -591,7 +591,6 @@ int extract_element_method_ScatterSearch(xmlDocPtr doc, xmlNodePtr *root, experi
             if (( strcmp(method->loptions->solver, "nl2sol.dn2gb")!=0) && 
 		( strcmp(method->loptions->solver, "nl2sol.dn2fb")!=0) &&
                 (strcmp(method->loptions->solver, "dhc")!=0) &&
-                (strcmp(method->loptions->solver, "misqp")!=0) &&
                 (strcmp(method->loptions->solver, "")!=0))
             {
                 perror(error13);

@@ -39,8 +39,6 @@ MODULE scattersearchtypes
         INTEGER :: use_bestx
         INTEGER, DIMENSION(:), ALLOCATABLE  :: N_UPPER
         INTEGER, DIMENSION(:), ALLOCATABLE  :: N_LOWER
-        TYPE(C_FUNPTR) ::  fobj_mysqp
-        INTEGER :: pass_misqp
     END TYPE local_solver_help_vars
     
     

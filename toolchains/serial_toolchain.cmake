@@ -8,5 +8,4 @@ set(CMAKE_Fortran_FLAGS
 
 set(CUQDYN_MPI OFF)
 
-set(MISQP_LIBRARY_DIR "${PROJECT_SOURCE_DIR}/deps/misqp/gnu")
 set(LIBRARIES "")

@@ -2841,13 +2841,6 @@ CONTAINS
                 end if
             end if
 
-            if (((problem1 % int_var + problem1 % bin_var) > 0) .AND. (opts1 % localoptions % solver .NE. '') &
-                .AND. (opts1 % localoptions % solver .EQ. 'misqp')) then
-                PRINT *, "For problems with integer and/or binary variables you must use MISQP as a local solver"
-                PRINT *, "EXITING"
-                CALL EXIT(status)
-            end if
-
             ! --- COMPROBAMOS O ESTADO DOS PARÁMETROS DO LOCAL SOLVER N2FB, QUEDA PENDENTE
             if ((opts1 % localoptions % solver .EQ. 'nf2b') .OR. (opts1 % localoptions % solver .EQ. 'dnf2b')) then
                 if (opts1 % localoptions % extrap % empty .eq. 0) then

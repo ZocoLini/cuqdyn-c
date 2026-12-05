@@ -20,7 +20,6 @@ file(GLOB SRC_FORTRAN CONFIGURE_DEPENDS
         src/method_module_fortran/eSS/*.f90
         src/method_module_fortran/eSS/localsolvers/*.f90
         src/method_module_fortran/eSS/localsolvers/dhc/*.f90
-        src/method_module_fortran/eSS/localsolvers/misqp/*.f90
         src/method_module_fortran/eSS/localsolvers/nl2sol/*.f90
         src/method_module_fortran/eSS/localsolvers/nl2sol/src_nl2sol/*.f
 )
@@ -52,7 +51,6 @@ target_include_directories(sacess
 target_link_directories(sacess
         PUBLIC
         ${PROJECT_SOURCE_DIR}/deps/xml2-2.9.1/lib
-        ${MISQP_LIBRARY_DIR}
 )
 
 target_link_libraries(sacess
@@ -61,9 +59,6 @@ target_link_libraries(sacess
         SUNDIALS::cvodes
         SUNDIALS::sunmatrixdense
         xml2
-
-        # Needed by modules/sacess/src/method_module_fortran/eSS/localsolvers/misqp/misqp_interface.f90
-        misqp
 
         ${GSL_LIBRARY}
         hdf5
