@@ -3,6 +3,7 @@ MODULE scattersearch
     USE scattersearchtypes
     USE scattersearchfunctions
     USE localsolver
+    USE sacess_logging
      
 CONTAINS
 
@@ -12,6 +13,9 @@ CONTAINS
         USE common_functions
         USE qsort_module   
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         TYPE(time_ess) :: time
         TYPE(algorithm_common_vars) :: common_vars
         TYPE(local_solver_help_vars) :: local_solver_var
@@ -161,9 +165,12 @@ CONTAINS
         if (opts1%useroptions%iterprint .eq. 1) then
             CALL SYSTEM_CLOCK(count=clock_stop)
             cputime1 = REAL(clock_stop-clock_start)/REAL(clock_rate)
-            WRITE(*, '(A25, I10, A6, D40.30, A10, E15.4, A8, E15.4)') "Initial Pop: NFunEvals: ", nfuneval, &
+#ifdef SACESS_LOG_ENABLED
+            WRITE(logmsg, '(A25, I10, A6, D40.30, A10, E15.4, A8, E15.4)') "Initial Pop: NFunEvals: ", nfuneval, &
             " Bestf: ", fbest(1), &
             " CPUTime: ", cputime1, " fbest: ", variance_vector(fbest)
+            CALL log_info(logmsg)
+#endif
             
         end if
         
@@ -314,15 +321,18 @@ CONTAINS
             local_solver_var%n_minimo=local_solver_var%n_minimo+1
             call cpu_time(cputime1) 
 
+#ifdef SACESS_LOG_ENABLED
             if (opts1%useroptions%iterprint .eq. 1) then
-                WRITE(*, '(A13, I10, A6, I10, A9, D40.30, A12, f9.2, A12, E15.4,A5, E15.4)') "Iterations: ", &
+                WRITE(logmsg, '(A13, I10, A6, I10, A9, D40.30, A12, f9.2, A12, E15.4,A5, E15.4)') "Iterations: ", &
                 common_vars%iter, " NFunEvals: ",&
                 nfuneval, & 
                 " Bestf: ", fbest(1), &
                 " CPUTime: ", cputime1, &
                 " variance: ", variance_vector(refset%fpen), &
                 " VTR", problem1%vtr
+                CALL log_debug(logmsg)
             end if
+#endif
             
             CALL update_refset_change(members_update, refset_change)  
             

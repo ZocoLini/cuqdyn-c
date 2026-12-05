@@ -95,12 +95,15 @@ void NL2SOL_pe(double *x0, int gradient, long *nevals, void *exp1, long maxevals
     IV[16] = maxevals; //limit on fevals + gevals
     IV[17] = iter; //max iter
 
-    IV[18] = 1; //no iteration printing
-    IV[19] = 1; //no default printing
-    IV[20] = 1; //no output unit printing
-    IV[21] = 1; //no x printing
-    IV[22] = 1; //no summary printing
-    IV[23] = 1;
+    // C IV[18..23] are Fortran IV(19..24): OUTLEV, PARPRT, PRUNIT, SOLPRT,
+    // STATPR and X0PRT. 0 turns each report off; PRUNIT = 0 alone already
+    // silences PORT (1 would send it to unit 1, i.e. ./fort.1).
+    IV[18] = 0; // no iteration printing
+    IV[19] = 0; // no listing of non-default values
+    IV[20] = 0; // no output unit
+    IV[21] = 0; // no solution printing
+    IV[22] = 0; // no summary statistics
+    IV[23] = 0; // no initial x printing
     //v[30] = fatol;   
     //v[31] = frtol;
     //V[31] = 1e-9f;

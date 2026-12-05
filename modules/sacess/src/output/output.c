@@ -13,12 +13,14 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <output/sacess_log.h>
 #ifdef MPI
         #include <mpi.h>
 #endif
 
 void printtranslationmassage() {
-    printf("* TRANSLATION ENABLED: logarithmic space is enabled and there are negative values in the bounds\n");
+    SACESS_LOG_WARNING("TRANSLATION ENABLED: logarithmic space is enabled and there are negative values in the "
+                       "bounds");
 }
 
 
@@ -1128,16 +1130,16 @@ void print_end_file_(experiment_total *exp1, double *U, double *best, result_sol
         //if (idp == 0)
         //    printf("Numero de chamadas solver local %.5lf (Exitos: %.5lf) tempo gastado --> %.20lf\n",
         //        local_s->total_local, local_s->sucess_local, (*output).st3);
-        if (idp == 0) printf("\nBEST SOLUTION:\n");
+        if (idp == 0) SACESS_LOG_INFO("BEST SOLUTION:");
 
         // FOR DIFERENTIAL EVOLUTION
         if (exp1->methodDE != NULL) {
             if (exp1[0].test._log  == 1) converttonormal_(U,&D);
         }
         for (i = 0; i < D; i++) {
-            if (idp == 0) printf("\t%.30lf\n", U[i]);
+            if (idp == 0) SACESS_LOG_INFO("  x(%d) = %.30lf", i + 1, U[i]);
         }
-        if (idp == 0) printf("f(x)=%.30lf\n", *best);
+        if (idp == 0) SACESS_LOG_INFO("f(x) = %.30lf", *best);
 
 
     }

@@ -6,6 +6,7 @@ MODULE scattersearchfunctions
     USE common_functions
     USE qsort_module
     USE funcevalinterface
+    USE sacess_logging
 CONTAINS
     
     
@@ -982,6 +983,9 @@ CONTAINS
 ! ----------------------------------------------------------------------     
     SUBROUTINE calc_dim_refset(dim_refset, nvar, iterprint,idp, NPROC) 
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         INTEGER, INTENT(INOUT) :: dim_refset
         INTEGER, INTENT(IN) :: nvar, iterprint, idp, NPROC
         REAL(KIND = SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) :: nnn(2), nn(1),polim(3)
@@ -1002,15 +1006,19 @@ CONTAINS
             !if ((iterprint .EQ. 1) .AND. (idp .EQ. 0)) then
             !    print *, "Refset size automatically calculated:", dim_refset, nvar
             !end if            
-#else
+#elif defined(SACESS_LOG_ENABLED)
             if (iterprint .EQ. 1) then
-                print *, "Refset size automatically calculated:", dim_refset, nvar
+                WRITE(logmsg, *) "Refset size automatically calculated:", dim_refset, nvar
+                CALL log_info(logmsg)
             end if
 #endif
         else 
+#ifdef SACESS_LOG_ENABLED
             if (iterprint .EQ. 1) then
-                print *, "Refset size :", dim_refset
+                WRITE(logmsg, *) "Refset size :", dim_refset
+                CALL log_info(logmsg)
             end if            
+#endif
         end if
     END SUBROUTINE calc_dim_refset
     
@@ -1021,6 +1029,9 @@ CONTAINS
 ! ----------------------------------------------------------------------      
     SUBROUTINE calc_ndiverse(ndiverse, nvar, iterprint,idp)
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         INTEGER, INTENT(INOUT) :: ndiverse
         INTEGER, INTENT(IN) :: nvar, iterprint,idp
         
@@ -1030,9 +1041,10 @@ CONTAINS
         !    if ((iterprint .EQ. 1) .AND. (idp .EQ. 0)) then
         !        print *, "Number of diverse solutions automatically calculated::", ndiverse
         !    end if
-#else            
+#elif defined(SACESS_LOG_ENABLED)
             if (iterprint .EQ. 1) then
-                print *, "Number of diverse solutions automatically calculated::", ndiverse
+                WRITE(logmsg, *) "Number of diverse solutions automatically calculated:", ndiverse
+                CALL log_info(logmsg)
             end if
 #endif
         end if
@@ -2860,6 +2872,9 @@ CONTAINS
         cputime3, nconst, nvar,local_solver_var,idp)
         USE localsolver
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         TYPE(C_PTR), INTENT(INOUT) :: exp1
         TYPE(C_FUNPTR), INTENT(INOUT) :: fitnessfunction       
         TYPE(resultsf), INTENT(INOUT) :: results
@@ -2890,11 +2905,14 @@ CONTAINS
                     X0 = xbest
                     F0 = fbest(1)
                     
+#ifdef SACESS_LOG_ENABLED
                     if  (opts1%useroptions%iterprint .eq. 1 ) then
-                        WRITE (*,'(A10, I3, A33, A5)')    '[SLAVE ID=', idp,'] Final local refinement with  : ', &
-                                opts1%localoptions%solver 
-                        WRITE (*,'(A10, I3, A33, F25.10)')'(SLAVE ID=', idp,'] Initial point function value : ', F0
+                        WRITE (logmsg,'(A, A)') 'Final local refinement with: ', TRIM(opts1%localoptions%solver)
+                        CALL log_info(logmsg)
+                        WRITE (logmsg,'(A, F25.10)') 'Initial point function value: ', F0
+                        CALL log_info(logmsg)
                     end if
+#endif
                     nevals=0
                     CALL call_local_solver(problem1, exp1,opts1,fitnessfunction, X0, F0, NPROC,nevals,1,local_solver_var)
                     outfunct = ssm_evalfc(exp1,fitnessfunction, X0 ,problem1, opts1, nconst,0)
@@ -2910,9 +2928,12 @@ CONTAINS
                         end if
                     end if
                 
+#ifdef SACESS_LOG_ENABLED
                     if ( opts1%useroptions%iterprint .eq. 1 ) then
-                        WRITE (*,'(A10, I3, A33, F25.10)')'[SLAVE ID=', idp,'] Local solution function value: ', F0
+                        WRITE (logmsg,'(A, F25.10)') 'Local solution function value: ', F0
+                        CALL log_info(logmsg)
                     end if
+#endif
             
                 end if
             end if

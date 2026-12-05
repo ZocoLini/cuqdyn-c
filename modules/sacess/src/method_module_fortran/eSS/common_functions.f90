@@ -1,5 +1,6 @@
 MODULE common_functions
     USE scattersearchtypes
+    USE sacess_logging
     CONTAINS
     
     
@@ -133,11 +134,17 @@ MODULE common_functions
             REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE :: seed
             INTEGER, INTENT(IN) :: id
             TYPE(C_PTR), INTENT(INOUT) :: exp1
+#ifdef SACESS_LOG_ENABLED
+            CHARACTER(LEN=512) :: logmsg
+#endif
                     
             counterseed = returnseedcounter(exp1)
             ALLOCATE( seed(counterseed))
             CALL returnseed(exp1, seed)
-            WRITE(*, '(A2, I4, A25, F25.1)') 'ID' , id, ' -- SEED RANDOM NUMBERS:', seed(1)
+#ifdef SACESS_LOG_ENABLED
+            WRITE(logmsg, '(A, I4, A, F25.1)') 'ID', id, ' -- SEED RANDOM NUMBERS:', seed(1)
+            CALL log_info(logmsg)
+#endif
             
 
             DEALLOCATE( seed)

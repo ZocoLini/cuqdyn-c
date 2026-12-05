@@ -25,17 +25,7 @@ int execute_Solver(experiment_total *exp1, result_solver *result, void *(*functi
     int isparallel;
     int error;
     long maxfunevals;
-    const char *systemsBiology = "systemBiology";
 
-// NEW: The MPI build fails with SEGFAULT due to this
-#ifndef MPI
-    if ((strcmp(exp1->methodScatterSearch->loptions->solver, "nl2sol") == 0) &&
-        (strcmp(exp1->test.bench.type, systemsBiology) != 0))
-    {
-        printf("WARNING: you are using nl2sol local solver. Remember you need define the residuals in the objective "
-               "function code.\n\n");
-    }
-#endif
     maxfunevals = (long) exp1->test.max_eval;
     // OLD:
     // if (is_parallel(*exp1))
@@ -123,9 +113,7 @@ int execute_parallel_solver(experiment_total *exp, result_solver *result, long m
     error = 0;
     int benchmark;
     benchmark = 0;
-    const char *systemsBiology;
 
-    systemsBiology = "systemBiology";
 
 #ifdef SACESS_OPENMP
 #pragma omp parallel
@@ -137,13 +125,6 @@ int execute_parallel_solver(experiment_total *exp, result_solver *result, long m
 
     if ((*exp).methodScatterSearch != NULL)
     {
-
-        if ((strcmp((*exp).methodScatterSearch->loptions->solver, "nl2sol") == 0) &&
-            (strcmp((*exp).test.bench.type, systemsBiology) != 0))
-        {
-            printf("WARNING: you are using nl2sol local solver. Remember you need define the residuals in the "
-                   "objective function code.\n\n");
-        }
 
         idsolver = getnumversion(exp);
         if (idsolver == 1)

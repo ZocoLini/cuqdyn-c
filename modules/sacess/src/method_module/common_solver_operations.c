@@ -6,6 +6,7 @@
  * algorithms.
  */
 
+#include <output/sacess_log.h>
 #include <method_module/structure_paralleltestbed.h>
 #include <configuration.h>
 #include <stdlib.h>
@@ -124,7 +125,7 @@ void initrngrandomserial_(void *exp1_) {
     exp1[0].contadorseed = 1;
     long init_seed = seed == NULL ? time(NULL) * getpid() : atoi(seed);
     exp1[0].seed[0]  = (double) init_seed;
-    printf("SERIAL SEED %lf\n", exp1[0].seed[0]  );
+    SACESS_LOG_INFO("SERIAL SEED %lf", exp1[0].seed[0]);
     exp1[0].random = gsl_rng_alloc (gsl_rng_mt19937);
     gsl_rng_set (exp1[0].random , (unsigned long int) init_seed );
 }
