@@ -18,7 +18,14 @@ extern "C" {
 #include <sundials/sundials_nvector.h>
 #include <time.h>
 
-#include "include_amigo/AMIGO_problem.h"
+// Used here and by every includer; they used to arrive through the problem header of the removed library.
+#include <float.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <nvector/nvector_serial.h>
+#include <sunmatrix/sunmatrix_dense.h>
 
 #ifdef	MPI
     #include <structure_data/dynamic_list.h>
@@ -54,7 +61,6 @@ extern "C" {
         double *log_max_dom;
         int * logindex;
         int idtype;
-        int use_amigo;
         int estime_init_cond;
         double *CL;
         double *CU;
@@ -299,7 +305,6 @@ extern "C" {
         output_struct *output;
 	void *fp;
         ParamS *param;
-        AMIGO_problem *amigo;
         execution_vars execution;
         const gsl_rng *random;
         double *seed;

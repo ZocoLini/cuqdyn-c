@@ -12,7 +12,6 @@
 #include <stdio.h>
 #include <mpi.h>
 #include <error/def_errors.h>
-#include <include_amigo/AMIGO_problem.h>
 #include <float.h>
 #include <string.h>
 

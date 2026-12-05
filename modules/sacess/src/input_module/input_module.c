@@ -15,7 +15,6 @@
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <error/def_errors.h>
-#include <hdf5.h>
 #if  defined(SACESS_OPENMP) 
     #include <omp.h>
 #endif
@@ -254,7 +253,6 @@ int extract_element_test(xmlDocPtr doc, xmlNodePtr *root, experiment_testbed *te
         exit(18);
     }    
     test->bench.current_bench = atoi(extract_element_uniq(doc, cur, idbench)); 
-    test->bench.use_amigo=0; 
     if (extract_element_uniq(doc, cur, name_scale_log) == NULL) {
         perror(error20);
         exit(20);

@@ -1,12 +1,7 @@
-!#define DETERMINISTIC 0
-
 MODULE funcevalinterface
     USE iso_c_binding
     USE scattersearchtypes
     USE common_functions
-#ifdef DETERMINISTIC
-    USE HDF5   
-#endif       
 CONTAINS
 ! ----------------------------------------------------------------------
 ! SUBROUTINES SSM_EVALFC

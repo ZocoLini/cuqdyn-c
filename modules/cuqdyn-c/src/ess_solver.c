@@ -1,3 +1,4 @@
+#include <nvector/nvector_serial.h>
 #include "ess_solver.h"
 
 #include <functions.h>

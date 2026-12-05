@@ -834,8 +834,7 @@ CONTAINS
         TYPE(opts), INTENT(IN) :: opts1
         INTEGER, INTENT(IN) :: nvar
         INTEGER :: j,i, sizet, error, bench;
-        INTEGER(C_INT) :: openhdf5solutions, getbench
-        !INTEGER(C_INT) :: savehdf5solutions
+        INTEGER(C_INT) :: getbench
         !We generate 5 solutions
         sizet = opts1%globaloptions%ndiverse + 5
         !if (ALLOCATED(solutions)) DEALLOCATE(solutions)
@@ -866,11 +865,9 @@ CONTAINS
                 end if
                 solutions(:,i) = temp
             end do
-            
-            !error =  savehdf5solutions(solutions, nvar, sizet)
+
         !else 
   
-            !error = openhdf5solutions(exp1, solutions,nvar,sizet)
               
             
         !end if

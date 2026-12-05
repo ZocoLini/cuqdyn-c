@@ -17,18 +17,9 @@ CONTAINS
         TYPE(problem), INTENT(INOUT) :: problem1
         TYPE(opts), INTENT(INOUT) :: opts1
         TYPE(local_solver_help_vars), INTENT(INOUT) :: local_solver_vars   
-        INTEGER :: evals, iter    
   
         CALL chargelsevalmax(exp1,local_solver_vars%evals_per_iter)
 
-        ! Build auxiliary files in case local search is activated
-        if (opts1%localoptions%empty .eq. 0) then
-            !if ( opts1%localoptions%solver(1:6) .EQ. 'nl2sol' ) then
-            !    evals = local_solver_vars%evals_per_iter
-            !    iter = 10000
-            !    CALL setamigolocalevals(exp1,evals,iter) 
-            !end if
-        end if
        
         !Initialize variables local solver
         local_solver_vars%stage_1=1

@@ -27,12 +27,6 @@ int returninitsol_( void *exp_ ){
     return  exp[0].test.bench.number_init_sol;
 }
 
-int getuseamigo_(void * exp_) {
-    experiment_total *exp;
-
-    exp = (experiment_total *) exp_;
-    return exp->test.bench.use_amigo;
-}
 
 void setdistcriteria_(void *exp_, int *dist) {
     experiment_total *exp;
@@ -127,7 +121,6 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
 	exptotal->methodScatterSearch = NULL;
 	exptotal->par_st = NULL;
 	exptotal->param = NULL;
-	exptotal->amigo = NULL;
 	exptotal->ls = NULL;
 	exptotal->output = NULL;
 	exptotal->test.output_graph=NULL;
@@ -197,7 +190,6 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
     exptotal->test.jfprint = 0;
     exptotal->ls = (local_solver *) malloc(sizeof (local_solver));
     exptotal->output = (output_struct *) malloc(sizeof (output_struct));
-    exptotal->amigo=NULL;
     return 1;
 }
 
@@ -406,10 +398,6 @@ void destroyexp(experiment_total *exp) {
         free(exp->param);
         exp->param = NULL;
     }
-    if (exp->amigo != NULL) {
-        free_AMIGO_problem(exp->amigo);
-        exp->amigo = NULL;
-    }
     if ((*exp).ls != NULL) {
         free((*exp).ls);
         (*exp).ls = NULL;
@@ -476,21 +464,6 @@ void destroyexp(experiment_total *exp) {
 }
 
 
-int destroySystemBiology(experiment_total *exp) {
-
-    if (exp->amigo != NULL) {
-        free_AMIGO_problem(exp->amigo);
-        exp->amigo=NULL;
-    }
-    free(exp->execution.transconst);
-    free(exp->test.bench.logindex);
-    free(exp->test.bench.log_max_dom );
-    free(exp->test.bench.log_min_dom );
-
-
-    return 1;
-
-}
 
 int is_asynchronous(experiment_total exp) {
     if (strcmp(exp.par_st->commu, "asynchronous") == 0) return 1;
@@ -917,12 +890,6 @@ double returninittime_(void *exp_) {
     return exp1->execution.initTIME;
 }
 
-void setamigolocalevals_(void *exp_, int *levals)  {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp_;
-
-    exp1->amigo->local_max_evals = *levals;
-}
 
 
 void setparallelsacessfieldsmaster_(void *exp_, double *rth )  {
