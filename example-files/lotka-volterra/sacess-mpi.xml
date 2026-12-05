@@ -8,13 +8,13 @@
         <verbose>0</verbose>
         <local_search>1</local_search>
         <stopping_criteria>
-            <!-- 3000, as CUQDyn/Matlab/Lotka-Volterra/CUQDyn1.m (opts.maxeval = 3e3) -->
-            <maxevaluation>3000</maxevaluation>
+            <!-- five times the serial budget (3000), as #23 sets for saCeSS -->
+            <maxevaluation>15000</maxevaluation>
             <maxtime>1e10</maxtime>
             <vtr>0</vtr>
         </stopping_criteria>
     </run>
-    <method name="ScatterSearch">
+    <method name="saCeSS">
         <user_options>
             <weight>default</weight>
             <tolc>default</tolc>

@@ -8,14 +8,14 @@
         <verbose>1</verbose>
         <local_search>1</local_search>
         <stopping_criteria>
-            <!-- n_params * 2000, as run_AP_CUQDyn1Plus_partobs_example.m uses
-                 (its HybridCov twin uses n_params * 4000) -->
-            <maxevaluation>1e4</maxevaluation>
+            <!-- five times the serial budget (1e4, n_params * 2000 as
+                 run_AP_CUQDyn1Plus_partobs_example.m), as #23 sets for saCeSS -->
+            <maxevaluation>50000</maxevaluation>
             <maxtime>1e10</maxtime>
             <vtr>0</vtr>
         </stopping_criteria>
     </run>
-    <method name="ScatterSearch">
+    <method name="saCeSS">
         <user_options>
             <weight>default</weight>
             <tolc>default</tolc>
