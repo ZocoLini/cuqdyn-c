@@ -7,6 +7,7 @@
 
 
 #include <error/def_errors.h>
+#include <output/sacess_log.h>
 #include <method_module/evaluationinterface.h>
 #include <method_module/structure_paralleltestbed.h>
 #include <string.h>
@@ -139,8 +140,7 @@ int execute_parallel_solver(experiment_total *exp, result_solver *result, long m
             }
             else
             {
-                perror(error40);
-                exit(0);
+                sacess_fatal("the CeSS method needs more than one process");
             }
         }
         else if (idsolver == 2)
@@ -165,8 +165,7 @@ int execute_parallel_solver(experiment_total *exp, result_solver *result, long m
             }
             else
             {
-                perror(error39);
-                exit(0);
+                sacess_fatal("the saCeSS method needs more than one process");
             }
         }
         else if (idsolver == 4)

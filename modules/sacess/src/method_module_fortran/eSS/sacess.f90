@@ -4,6 +4,7 @@ MODULE modsacess
     USE scattersearchfunctions
     USE localsolver
     USE parallelscattersearchfunctions
+    USE sacess_logging
    
 #ifdef MPI 
         
@@ -16,6 +17,9 @@ CONTAINS
         USE qsort_module
         
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         TYPE(local_solver_help_vars) :: local_solver_var
         TYPE(algorithm_common_vars) :: common_vars
         TYPE(time_ess) :: time
@@ -215,9 +219,12 @@ CONTAINS
 
         if ((opts1%useroptions%iterprint .eq. 1) .AND. (common_vars%idp .NE. 0)) then
                 cputime1 = calctimeMPI(exp1,time%starttime)
-                WRITE(*, '(A14, I3, A26, I10, A8, D25.10, A10, F12.2, A11, E10.1)') "[PROCESSOR ID=", &
-                    common_vars%idp, "] Initial Pop: NFunEvals: ", nfuneval, &
-                    " Bestf: ", fbest(1), " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, I0, A, D25.10, A, F12.2, A, E10.1)') &
+                    "Initial Pop: NFunEvals: ", nfuneval, " Bestf: ", fbest(1), &
+                    " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
+                CALL log_info(logmsg)
+#endif
         endif       
         CALL create_results(results, opts1, xbest, fbest, nfuneval, cputime1, common_vars%nvar)
         

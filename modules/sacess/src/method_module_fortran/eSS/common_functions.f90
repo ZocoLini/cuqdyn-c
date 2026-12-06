@@ -62,6 +62,9 @@ MODULE common_functions
 
         SUBROUTINE slave_information(exp1, idp, dim_refset, ndiverse, MODE)
             IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+            CHARACTER(LEN=512) :: logmsg
+#endif
             TYPE(C_PTR), INTENT(INOUT) :: exp1
             INTEGER, INTENT(IN) :: idp, dim_refset, ndiverse, MODE
             
@@ -69,14 +72,18 @@ MODULE common_functions
             CALL mpibarrieress(exp1)            
 #endif
             if (idp .NE. 0) then
-                WRITE(*, '(A10, I3, A20, I4, A15, I5)') "ID SLAVE: ", idp, &
-                         "Refset size:", dim_refset , "ndiverse:", ndiverse
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, I0, A, I0)') "Refset size: ", dim_refset, " ndiverse: ", ndiverse
+                CALL log_info(logmsg)
+#endif
             end if
             
             if (MODE .EQ. 1) then
                 if (idp .EQ. 0) then
-                WRITE(*, '(A10, I3, A20, I4, A15, I5)') "ID SLAVE: ", idp, &
-                         "Refset size:", dim_refset , "ndiverse:", ndiverse
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, I0, A, I0)') "Refset size: ", dim_refset, " ndiverse: ", ndiverse
+                CALL log_info(logmsg)
+#endif
                 end if                
             end if
             
@@ -93,9 +100,7 @@ MODULE common_functions
         SUBROUTINE optimization_begins(idp) 
             INTEGER, INTENT(INOUT) :: idp
             if (idp .EQ. 0 ) then
-                print *, ""
-                WRITE(*, '(A51)') "************ OPTIMIZATION BEGINS ******************"
-                print *, ""
+                CALL log_info("OPTIMIZATION BEGINS")
             end if
         END SUBROUTINE optimization_begins
         
@@ -106,22 +111,18 @@ MODULE common_functions
             INTEGER, INTENT(IN) :: fin
 
             if (idp .EQ. 0) then
-                print *, ""
-                WRITE(*, '(A51)') "************ RESULTS ******************************"
-                print *, ""
                 
                    if (fin .eq. 1) then
-                       WRITE(*, '(A67)') "[PROGRAM FINISHED] Maximum number of function evaluations achieved."
+                       CALL log_info("PROGRAM FINISHED: Maximum number of function evaluations achieved.")
                    else if ( fin .eq. 2) then
-                       WRITE(*, '(A55)') "[PROGRAM FINISHED] Maximum computation time achieved."                    
+                       CALL log_info("PROGRAM FINISHED: Maximum computation time achieved.")
                    else if ( fin .eq. 3) then     
-                       WRITE(*, '(A51)') "[PROGRAM FINISHED] Desired function value achieved."
+                       CALL log_info("PROGRAM FINISHED: Desired function value achieved.")
                    else if ( fin .eq. 4) then
-                       WRITE(*, '(A52)') "[PROGRAM FINISHED] Optimization stopped by the user."
+                       CALL log_info("PROGRAM FINISHED: Optimization stopped by the user.")
                    else if ( fin .eq. 5) then
-                       WRITE(*, '(A80)') "[PROGRAM FINISHED] Maximum number of iterations without significant improvement."
+                       CALL log_info("PROGRAM FINISHED: Maximum number of iterations without significant improvement.")
                    end if
-                print *, ""
             endif
             
             

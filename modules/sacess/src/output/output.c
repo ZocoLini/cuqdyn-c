@@ -19,6 +19,15 @@
         #include <mpi.h>
 #endif
 
+// The communications log <out>/sacess/logfile_id<idp> is a debugging aid, so like
+// the log facility it is written by debug builds only. The convergence, percentage
+// and gantt files are data and are written whenever output is 1.
+#ifdef SACESS_LOG_ENABLED
+#define SACESS_LOGFILE 1
+#else
+#define SACESS_LOGFILE 0
+#endif
+
 void printtranslationmassage() {
     SACESS_LOG_WARNING("TRANSLATION ENABLED: logarithmic space is enabled and there are negative values in the "
                        "bounds");
@@ -118,8 +127,11 @@ void initprintfile_(void *exp1_, double *best, int *par, int *idp, double *curre
 
 
 #ifdef MPI
-    FILE *p4, *p5, *p6;
-    p4 = fopen( (const char *) exp1[0].test.log_output, "a");
+    FILE *p5, *p6;
+    if (SACESS_LOGFILE) {
+        FILE *p4 = fopen( (const char *) exp1[0].test.log_output, "a");
+        if (p4 != NULL) fclose(p4);
+    }
     p5 = fopen( (const char *) exp1[0].test.log_percentage, "a");
     p6 = fopen( (const char *) exp1[0].test.output_gant_log, "a");
 
@@ -137,9 +149,6 @@ void initprintfile_(void *exp1_, double *best, int *par, int *idp, double *curre
     	    fclose(p6);
     	    p6 = NULL;
         }
-    }
-    if (p4 != NULL) {
-        fclose(p4);
     }
 
 #endif
@@ -170,7 +179,7 @@ void printiterationcesslog_(void *exp1_,  double *best, long *evaluation_local, 
     exp1 = (experiment_total *) exp1_;
     output = exp1->output;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
@@ -189,7 +198,7 @@ void printdescartsolution_(void *exp1_,  double *fpen, int  *idp) {
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - RECEPTION - discart solution  %lf from %d processor in reception subroutine\n", exp1[0].execution.idp, *fpen, *idp );
@@ -207,7 +216,7 @@ void printinititeration_(void *exp1_,  int *iter, double *cputime3) {
 
     exp1 = (experiment_total *) exp1_;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\n+++ID[%d] --- INIT ITERATION %d - CURRENT TIME: %lf s\n",exp1[0].execution.idp, *iter+1,  *cputime3 );
@@ -225,7 +234,7 @@ void printlsinitlog_(void *exp1_, double *best ) {
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
@@ -244,7 +253,7 @@ void printlocalsolverinsert_(void *exp1_, double *valor, double *localmatrix, in
     FILE *p3;
     int i;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
@@ -268,29 +277,6 @@ void printlocalsolverinsert_(void *exp1_, double *valor, double *localmatrix, in
 
 }
 
-void printinitlocalsolverinsert_(void *exp1_, double *valor, double *localmatrix, int *sizelocal ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-    int i;
-
-    if (exp1[0].test.output == 1) {
-
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - LOCAL SOLVER - Init point X0 %lf is put in INITIAL_POINTS_TABU_LIST : [ ", exp1[0].execution.idp, *valor );
-//        for (i=0;i<*sizelocal;i++){
-//                fprintf(p3," %lf ", localmatrix[i] );
-//        }
-        fprintf(p3,"***]\n");
-
-
-        fclose(p3);
-        p3 = NULL;
-    }
-
-}
-
 void printlsendlog_(void *exp1_, double *best, double *currenttime, long *evals ) {
 
 
@@ -298,7 +284,7 @@ void printlsendlog_(void *exp1_, double *best, double *currenttime, long *evals 
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
@@ -318,7 +304,7 @@ void printadaptation_(void *exp1_, double *balance, int *dim, int *counter, doub
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
 
@@ -338,7 +324,7 @@ void printadaptationslave_(void *exp1_, int *recp, int *send, long *diff_evals, 
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
 
@@ -358,7 +344,7 @@ void printadaptationmaster_(void *exp1_, int *origin, int *dest, double *balance
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (*accept == 1) {
@@ -393,7 +379,7 @@ void printadaptationscores_(void *exp1_, double *scores, int *NPROC) {
     FILE *p3;
     int i;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
 
@@ -416,7 +402,7 @@ void printdesadaptationmaster_(void *exp1_, int *origin, int *dest, double *bala
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
 
@@ -465,7 +451,7 @@ void printmasterocurrencesend_(void *exp1_, int *vector, int  *size, int *master
 
     if ( exp1[0].execution.idp == 0 ) {
 
-    	if (exp1[0].test.output == 1) {
+    	if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         	p3 = fopen((char *) exp1[0].test.log_output, "a");
         	if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         	fprintf(p3, "\nID[%d] - MASTER :  contributions of solutions per procesor \n", exp1[0].execution.idp  );
@@ -496,42 +482,12 @@ void printmasterocurrencesend_(void *exp1_, int *vector, int  *size, int *master
 }
 #endif
 
-void printputmasterlog_(void *exp1_, double *fpen, double *time, int *id ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - MASTER - the new data %lf (from processor %d) is put in the slaves  --- CURRENT TIME %lf \n", exp1[0].execution.idp, *fpen, *id, *time  );
-        fclose(p3);
-        p3 = NULL;
-    }
-
-}
-
-void printputcheckmasterlog_(void *exp1_, double *new, double *old ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "ID[%d] - MASTER -check if new value %lf is better than %lf \n", exp1[0].execution.idp, *new, *old  );
-        fclose(p3);
-        p3 = NULL;
-    }
-
-}
-
 void printreturnselectsolution_(void *exp1_,  double *fpen, double *oldvalue, double *currenttime, int *idp ) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "ID[%d] - RECEPTION - New solution chooses in reception  %lf from %d processor compares with current best %lf --- CURRENT TIME %lf \n", exp1[0].execution.idp, *fpen, *idp, *oldvalue, *currenttime  );
@@ -549,17 +505,17 @@ void printcheckvtr_(void *exp1_,  double *best, long *evals,  double *currenttim
     if ((exp1[0].test.VTR >= *best)  &&  ( exp1[0].test.jfprint == 0)) {
         *vtr = *currenttime;
         exp1[0].test.jfprint = 1;
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        printf("[SLAVE ID=%d] fx = %.10lf < VTR =%.10lf -- CURRENT TIME %lf s\n",
-                exp1[0].execution.idp,
-                *best,
-                exp1[0].test.VTR,
-                *currenttime);
+        SACESS_LOG_INFO("fx = %.10lf < VTR = %.10lf -- CURRENT TIME %lf s", *best, exp1[0].test.VTR,
+                        *currenttime);
 
-        fprintf(p3, "\nID[%d] - FJ OVERCOME - value %lf - evals %ld  --- CURRENT TIME %lf s\n", exp1[0].execution.idp, *best, *evals, *currenttime  );
-        fclose(p3);
-        p3 = NULL;
+        if (SACESS_LOGFILE && exp1[0].test.output == 1) {
+            p3 = fopen((char *) exp1[0].test.log_output, "a");
+            if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
+            fprintf(p3, "\nID[%d] - FJ OVERCOME - value %lf - evals %ld  --- CURRENT TIME %lf s\n",
+                    exp1[0].execution.idp, *best, *evals, *currenttime);
+            fclose(p3);
+            p3 = NULL;
+        }
     }
 
 }
@@ -569,7 +525,7 @@ void printrecvmasterlog_(void *exp1_,  double *fpen, double *oldvalue, double *c
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - MASTER - New solution received %lf from %d processor compares with current best %lf --- CURRENT TIME %lf s\n", exp1[0].execution.idp, *fpen, *idp, *oldvalue, *currenttime  );
@@ -584,7 +540,7 @@ void printputmasterendlog_(void *exp1_,  double *time, double *currenttime, doub
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "ID[%d] - MASTER ACCEPT CANDIDATE FROM %d - fx candidate %lf - %lf seconds spent in the last put --- CURRENT TIME %lf s\n", exp1[0].execution.idp, *idp, *valuecandidate, *time, *currenttime  );
@@ -600,7 +556,7 @@ void printcooperative_(void *exp1_, int *cooperative, int *size, double *time, i
     FILE *p3;
     int i;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - COOPERATIVE FLAG - Content of the cooperative flag iter %d - CURRENT TIME %lf s: \n", exp1[0].execution.idp, *iter, *time  );
@@ -622,7 +578,7 @@ void printrefset_(void *exp1_, double *refset, int *size, double *time, int *ite
     FILE *p3;
     int i;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - REFSET FVAL - Content of the Refset in the end of iteration %d - CURRENT TIME %lf s: \n", exp1[0].execution.idp, *iter, *time  );
@@ -645,56 +601,13 @@ void printrefset_(void *exp1_, double *refset, int *size, double *time, int *ite
     }
 }
 
-void printrefsetinner_(void *exp1_, double *refset, int *size, double *balance ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-    int i;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - REFSET FVAL (balance %lf)- Content of the Refset: \n", exp1[0].execution.idp, *balance );
-        for (i=0;i<*size;i++) {
-                fprintf(p3,"\t\t %lf ", refset[i] );
-                if (i%10 == 9) fprintf(p3,"\n");
-        }
-        if (i%10 != 0)  fprintf(p3,"\n");
-
-
-        fclose(p3);
-        p3 = NULL;
-    }
-}
-
-void printchilds_(void *exp1_, double *refset, double *childset, int *sizechild, int *childsetindex, int *childsetindex2 ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-    int i;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - CHILDSET FVAL - Content of the childset: \n", exp1[0].execution.idp );
-        for (i=0;i<*sizechild;i++) {
-                fprintf(p3,"\t\t %lf (%d - %lf <> %d - %lf)\n", childset[i], childsetindex[i]-1, refset[childsetindex[i]-1], childsetindex2[i]-1, refset[childsetindex2[i]-1] );
-        }
-        if (i%10 != 0)  fprintf(p3,"\n");
-
-
-        fclose(p3);
-        p3 = NULL;
-    }
-}
-
 void printenditeration_(void *exp1_ ) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
     int i;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
 
@@ -705,40 +618,12 @@ void printenditeration_(void *exp1_ ) {
     }
 }
 
-void printrestart_(void *exp1_,  double *time ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - RESTART SENT SIGNAL - CURRENT TIME %lf seconds\n", exp1[0].execution.idp, *time  );
-        fclose(p3);
-        p3 = NULL;
-    }
-}
-
-void printrestartslave_(void *exp1_,  double *time ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - RESTART BEGINS - CURRENT TIME %lf seconds\n", exp1[0].execution.idp, *time  );
-        fclose(p3);
-        p3 = NULL;
-    }
-}
-
 void printreplaceslavelog_(void *exp1_, double *fpen, double *time, int *position ) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - RECEPTION - ACCEPTED -  received data is introduced in refset - %lf - in position %d --- CURRENT TIME %lf seconds\n", exp1[0].execution.idp, *fpen, *position, *time  );
@@ -753,7 +638,7 @@ void printreceivedslave_(void *exp1_, double *fpen, double *time ) {
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - RECEPTION -   Candidate_from_Master %lf is received --- CURRENT TIME %lf sec\n", exp1[0].execution.idp, *fpen,  *time  );
@@ -768,57 +653,10 @@ void printdiscardreceivedslave_(void *exp1_, double *fpen, double *time, double 
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - RECEPTION NOT ACCEPTED -   Candidate_from_Master %lf is discard : there is a better solution in REFSET %lf --- CURRENT TIME %lf sec\n", exp1[0].execution.idp, *fpen,  *fbest, *time  );
-        fclose(p3);
-        p3 = NULL;
-    }
-
-}
-
-void printdiscardreceivedslave3_(void *exp1_, double *fpen, double *time, double *fbest ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - RECEPTION NOT ACCEPTED -   Candidate_from_Master %lf is discard : this solution is the same than the last sent %lf --- CURRENT TIME %lf sec\n", exp1[0].execution.idp, *fpen,  *fbest, *time  );
-        fclose(p3);
-        p3 = NULL;
-    }
-
-}
-
-void printstuck_(void *exp1_, double *solution, int *ocurrence ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-    int i;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - RESTART SOLUTION --> %lf - iterations without changes --> %d \n",
-                exp1[0].execution.idp, *solution, *ocurrence  );
-
-        fclose(p3);
-        p3 = NULL;
-    }
-}
-
-void printdiscardreceivedslave2_(void *exp1_, double *fpen, double *time, double *porc ) {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp1_;
-    FILE *p3;
-
-    if (exp1[0].test.output == 1) {
-        p3 = fopen((char *) exp1[0].test.log_output, "a");
-        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
-        fprintf(p3, "\tID[%d] - RECEPTION NOT ACCEPTED -   Candidate_from_Master %lf is discard - it does not improve enough (%lf) --- CURRENT TIME %lf sec\n", exp1[0].execution.idp, *fpen, *porc, *time  );
         fclose(p3);
         p3 = NULL;
     }
@@ -830,7 +668,7 @@ void printcomparenewsolutionslavelog_(void *exp1_, double *new, double *old, dou
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - CHECK TO SEND  - compared BKS_S %lf with BKS_M %lf ---> improving %lf %% (threshold %lf) -- CURRENT TIME %lf s\n",
@@ -846,7 +684,7 @@ void printreceptioncompare_(void *exp1_, double *new, double *old, double *dist,
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - COMPARATION SOLUTIONS IN RECEPTION - compared candidate value %lf with fbest value %lf ---> improving %lf %% (min %lf%%) -- CURRENT TIME %lf s\n",
@@ -862,7 +700,7 @@ void printcomparenewsolutionmasterlog_(void *exp1_, double *new, double *old, do
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\tID[%d] - COMPARATION SOLUTIONS - compared candidate value %lf with best know value %lf ---> improving %lf %% (min %lf%%) -- CURRENT TIME %lf s\n",
@@ -878,7 +716,7 @@ void printfinalsendslavelog_(void *exp1_, double *new, double *time ) {
     exp1 = (experiment_total *) exp1_;
     FILE *p3;
 
-    if (exp1[0].test.output == 1) {
+    if (SACESS_LOGFILE && exp1[0].test.output == 1) {
         p3 = fopen((char *) exp1[0].test.log_output, "a");
         if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         fprintf(p3, "\n\tID[%d] - ASYNCH SEND - slave final send ---> %lf -- CURRENT TIME %lf seconds\n",
@@ -2504,7 +2342,7 @@ void printresults_(void *exp1_, double *fx, long *evals, double *totaltime, doub
 
 
 void printstatemaster_(double *BKS, double *time){
-    printf("[MASTER] Best Known Solution fx = %.10lf -- CURRENT TIME %lf\n", *BKS, *time);
+    SACESS_LOG_DEBUG("best known solution fx = %.10lf -- CURRENT TIME %lf", *BKS, *time);
 }
 
 
