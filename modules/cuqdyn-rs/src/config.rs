@@ -793,7 +793,7 @@ impl CuqdynConfigRs {
         if run.output == 1 && run.verbose != 1 {
             return invalid(
                 format!("{}.output", r),
-                "output 1 requires verbose 1 (sacess exits silently otherwise)",
+                "output 1 requires verbose 1",
             );
         }
         if run.local_search != 1 {

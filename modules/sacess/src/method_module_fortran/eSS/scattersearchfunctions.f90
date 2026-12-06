@@ -171,9 +171,7 @@ CONTAINS
         
             
         IF ((opts1%useroptions%maxeval < 0) .AND. (opts1%useroptions%maxtime < 0)) THEN
-            PRINT *, 'WARNING:Either opts.maxeval or opts.maxtime must be defined as a stop criterion '
-            PRINT *, 'Define any of these options and rerun '
-            CALL EXIT(status)
+            CALL fatal_error('either maxeval or maxtime must be defined as a stop criterion')
         ELSE
             IF (opts1%useroptions%maxeval < 0) THEN
                 opts1%useroptions%maxeval = INT(1e12, KIND = C_LONG_LONG)
@@ -2724,9 +2722,7 @@ CONTAINS
         INTEGER, INTENT(INOUT) :: st
         ! Check if bounds have the same dimension   CHECKBOUNDS
         if (size(problem1%XU) .NE. size(problem1%XL)) then
-            PRINT *, "Upper and lower bounds have different dimension!!!!"
-            PRINT *, "EXITING"
-            CALL EXIT(st)
+            CALL fatal_error("upper and lower bounds have different dimensions")
         end if
         ! ..   
     END SUBROUTINE checkbounds
@@ -2844,18 +2840,14 @@ CONTAINS
         if (opts1 % localoptions % empty .eq. 0) then
             if (nconst .EQ. 1) then
                 if (opts1 % localoptions % extrap % empty .eq. 0) then
-                    PRINT *, "For constrained problems the objective function must have at least 2 output arguments \n"
-                    PRINT *, "EXITING"
-                    CALL EXIT(status)
+                    CALL fatal_error("for constrained problems the objective function must have at least 2 outputs")
                 end if
             end if
 
             ! --- COMPROBAMOS O ESTADO DOS PARÁMETROS DO LOCAL SOLVER N2FB, QUEDA PENDENTE
             if ((opts1 % localoptions % solver .EQ. 'nf2b') .OR. (opts1 % localoptions % solver .EQ. 'dnf2b')) then
                 if (opts1 % localoptions % extrap % empty .eq. 0) then
-                    PRINT *, "nf2d or dnf2b require 3 output arguments\n"
-                    PRINT *, "EXITING"
-                    CALL EXIT(status)
+                    CALL fatal_error("nf2b and dnf2b need an objective function with 3 outputs")
                 else
                     !CALL random_Vector_SEED(randomV, nvar, problem1%XL, problem1%XU)
                 end if

@@ -472,8 +472,7 @@ MODULE common_functions
                 end if
             end do
         else
-            print *, "ERROR : array not allocated in findinteger"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in findinteger")
         end if
     end function
 
@@ -529,8 +528,7 @@ MODULE common_functions
                 DEALLOCATE(vectorout)
             end if
         else
-            print *, "ERROR : array not allocated in find_in_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in find_in_vector")
         end if
 
     END SUBROUTINE find_in_vector
@@ -588,8 +586,7 @@ MODULE common_functions
                 DEALLOCATE(vectorout)
             end if
         else
-            print *, "ERROR : array not allocated in find_in_vector_int"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in find_in_vector_int")
         end if
 
     END SUBROUTINE find_in_vector_int
@@ -616,8 +613,7 @@ MODULE common_functions
             end do
 
         else
-            print *, "ERROR : array not allocated in replace_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in replace_matrix")
         end if
         
 
@@ -656,8 +652,7 @@ MODULE common_functions
             DEALLOCATE(vectint)
 
         else
-            print *, "ERROR : array not allocated in nchoosek_fpar"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in nchoosek_fpar")
         end if
         
     END SUBROUTINE nchoosek_fpar
@@ -676,8 +671,7 @@ MODULE common_functions
             temp = vector1(num + 1:size(vector1))
             CALL MOVE_ALLOC(temp, vector1)
         else
-            print *, "ERROR : array not allocated in delete_values_vector_INT"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in delete_values_vector_INT")
         end if
 
     END SUBROUTINE delete_values_vector_INT
@@ -711,8 +705,7 @@ MODULE common_functions
             end do
             
         else
-            print *, "ERROR : array not allocated in randperm_int"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in randperm_int")
         end if
 
     END SUBROUTINE randperm_int
@@ -732,8 +725,7 @@ MODULE common_functions
             avg = REAL(SUM(vector1)/size(vector1), KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D))
             variance = SUM((vector1 - avg)**2)/size(vector1)
         else
-            print *, "ERROR : array not allocated in variance_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in variance_vector")
         end if        
         
     END FUNCTION variance_vector
@@ -755,8 +747,7 @@ MODULE common_functions
             j = 1
             res = reshape((/ ((abs(vector1(i, j)), i = 1, DIMEN(1)), j = 1, DIMEN(2)) /), (/ DIMEN(1), DIMEN(2) /))
         else
-            print *, "ERROR : array not allocated in abs_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in abs_matrix")
         end if
         
     END FUNCTION abs_matrix    
@@ -785,8 +776,7 @@ MODULE common_functions
             end do
 
         else
-            print *, "ERROR : array not allocated in max_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in max_matrix")
         end if
               
         
@@ -828,8 +818,7 @@ MODULE common_functions
             
             !if (sizer .eq. 0 ) DEALLOCATE(res1)
         else
-            print *, "ERROR : array not allocated in compare_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_vector")
         end if
       
     END FUNCTION compare_vector   
@@ -876,8 +865,7 @@ MODULE common_functions
             !if ( size .eq. 0 ) DEALLOCATE(res1)
             
         else
-            print *, "ERROR : array not allocated in compare_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_matrix")
         end if
       
     END FUNCTION compare_matrix     
@@ -929,8 +917,7 @@ MODULE common_functions
             
             !if ( size .eq. 0 ) DEALLOCATE(res1)
         else
-            print *, "ERROR : array not allocated in compare_multiple_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_multiple_matrix")
         end if
       
     END FUNCTION compare_multiple_matrix     
@@ -990,8 +977,7 @@ MODULE common_functions
             
             !if ( size .eq. 0 ) DEALLOCATE(res1)
         else
-            print *, "ERROR : array not allocated in compare_multiple_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_multiple_matrix_int")
         end if
       
     END FUNCTION compare_multiple_matrix_int    
@@ -1036,8 +1022,7 @@ MODULE common_functions
             
             !if (sizer .eq. 0 ) DEALLOCATE(res1)
         else
-            print *, "ERROR : array not allocated in compare_multiple_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_multiple_vector")
         end if
 
     END FUNCTION compare_multiple_vector
@@ -1072,8 +1057,7 @@ MODULE common_functions
                 end if
             end do
         else
-            print *, "ERROR : array not allocated in row_one"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in row_one")
         end if
       
     END SUBROUTINE row_one    
@@ -1098,8 +1082,7 @@ MODULE common_functions
                 end if
             end do
         else
-            print *, "ERROR : array not allocated in index_of_ones"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in index_of_ones")
         end if
       
     END SUBROUTINE index_of_ones
@@ -1131,8 +1114,7 @@ MODULE common_functions
                 DEALLOCATE(res1)
             end if
         else
-            print *, "ERROR : array not allocated in reajust_index"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in reajust_index")
         end if
       
     END SUBROUTINE reajust_index    
@@ -1164,8 +1146,7 @@ MODULE common_functions
                 end do
             end do
         else
-            print *, "ERROR : array not allocated in index_of_ones_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in index_of_ones_matrix")
         end if
         
     END SUBROUTINE index_of_ones_matrix    
@@ -1194,8 +1175,7 @@ MODULE common_functions
             end do
         end do
         else 
-            print  *,"ERROR : array not allocated in return_values_matrix_index"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in return_values_matrix_index")
         end if
         
         
