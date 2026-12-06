@@ -15,7 +15,7 @@
  * The harness only calls functions the cuqdyn-c library already exports;
  * the library itself is untouched.
  *
- *   ./test_baseline <validation_dir> <model> <cuqdyn_config.xml> <data_file>
+ *   ./test_baseline <validation_dir> <model> <cuqdyn.json> <data_file>
  *
  * It reads references/<model>.txt (the problem context, the layer-2 sections
  * and the layer-4 sections, see refio.h) and the tolerances of the model in
@@ -281,12 +281,12 @@ static void run_layer4(const char *ref, const CuqdynData *data, const CuqdynConf
     const int n_obs = data->n_obs;
     const sunrealtype t0 = NV_Ith_S(data->times, 0);
 
-    /* --- cross-checks: the XML and the MATLAB export must describe the same
+    /* --- cross-checks: the configuration and the MATLAB export must describe the same
      *     problem, otherwise every comparison below is meaningless --- */
     const double alp_matlab = read_kv_double(ref, "meta", "alp", NAN);
     if (fabs(alp_matlab - conf->alp) > 1e-12)
     {
-        printf("  %-28s XML alp=%g, MATLAB alp=%g  **FAIL**\n", "alp agreement", conf->alp, alp_matlab);
+        printf("  %-28s config alp=%g, MATLAB alp=%g  **FAIL**\n", "alp agreement", conf->alp, alp_matlab);
         g_checks++;
         g_failures++;
         return;
@@ -315,7 +315,7 @@ static void run_layer4(const char *ref, const CuqdynData *data, const CuqdynConf
     }
     SUNMatDestroy(obs_idx_m);
 
-    /* sigma in the XML must equal the sigma MATLAB derived from the true
+    /* sigma in the configuration must equal the sigma MATLAB derived from the true
      * trajectory - it is how the C run weights residuals. */
     if (section_exists(ref, "sigma") && conf->cost.residual_model == RESIDUAL_MODEL_KNOWN_SIGMA)
     {
@@ -327,7 +327,7 @@ static void run_layer4(const char *ref, const CuqdynData *data, const CuqdynConf
             const double w = cuqdyn_residual_weight(&conf->cost, j);
             diff_add(&d, 1.0 / w, SM_ELEMENT_D(sigma_m, j, 0));
         }
-        report("sigma XML vs MATLAB", d.max_abs, diff_rel(&d), 1e-9);
+        report("sigma config vs MATLAB", d.max_abs, diff_rel(&d), 1e-9);
         SUNMatDestroy(sigma_m);
     }
 
@@ -539,7 +539,7 @@ int main(int argc, char *argv[])
 {
     if (argc < 5)
     {
-        fprintf(stderr, "Usage: %s <validation_dir> <model> <cuqdyn_config.xml> <data_file>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <validation_dir> <model> <cuqdyn.json> <data_file>\n", argv[0]);
         return 2;
     }
     const char *root = argv[1];
@@ -564,7 +564,7 @@ int main(int argc, char *argv[])
         return 77; /* ctest SKIP_RETURN_CODE */
     }
 
-    if (init_cuqdyn_context_from_file(config_file) == NULL)
+    if (init_cuqdyn_context_from_file(config_file, NULL) == NULL)
     {
         fprintf(stderr, "ERROR: cannot read cuqdyn config %s\n", config_file);
         return 2;

@@ -15,8 +15,8 @@
 #
 # The problem, as the directory that defines it on each side
 #   --problem=lv2|ap|sir|nfkb|all   the presets (default: all); see PRESETS below
-#   --c_problem=DIR      the C side: cuqdyn.xml, sacess-serial.xml, data.txt,
-#                        the layout of example-files/<x>/ (relative to --c_repo)
+#   --c_problem=DIR      the C side: cuqdyn.json and data.txt, the layout of
+#                        example-files/<x>/ (relative to --c_repo)
 #   --matlab_problem=DIR the MATLAB side: define_problem_<X>.m, prob_mod_*.m and
 #                        its data folder (relative to --matlab_repo)
 #   --matlab_problem_name=X   when that directory holds several define_problem_*.m
@@ -43,9 +43,9 @@
 #   --side=c|matlab|report|all   layer 6: one half only (default all)
 #   --base_seed=N        layer 5: launch k is seeded N + k (default 20260917)
 #   --port=N             layer 5: TCP port on 127.0.0.1 (default: a free one)
-#   --budget=N           eSS evaluations, for smoke runs (default: the sacess XML's;
-#                        with references it ends up in the frozen files, so only
-#                        for a trial run)
+#   --budget=N           eSS evaluations, for smoke runs (default: the preset's,
+#                        or the configuration's for --c_problem; with references
+#                        it ends up in the frozen files, so only for a trial run)
 #   --sbatch             submit to SLURM, one job per problem (layers 5 and 6,
 #                        references)
 #   --sbatch_opts="..."  extra sbatch options (partition, time, memory)
@@ -58,7 +58,7 @@
 #       --matlab_module=MATLAB/2024b
 #   validation/run_validation.sh references --c_repo=$C --matlab_repo=$M --problem=lv2
 #   validation/run_validation.sh layer 5 --c_repo=$C --matlab_repo=$M \
-#       --c_problem=example-files/linear-cascade \
+#       --c_problem=example-files/linear-cascade-partobs \
 #       --matlab_problem=EXAMPLES/LinearCascade --matlab_problem_name=LinearCascade
 
 set -euo pipefail
@@ -66,12 +66,15 @@ set -euo pipefail
 VALIDATION="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # The four problems of the CUQDyn1_Plus preprint: name, the C side relative to
-# --c_repo, the MATLAB side relative to --matlab_repo.
+# --c_repo, the MATLAB side relative to --matlab_repo, and the eSS budget of the
+# MATLAB runs the references were frozen with (the [meta] maxeval of
+# references/<name>.txt). The examples carry the budget of the MATLAB example
+# scripts, smaller for lv2 and sir, so each preset sets its own.
 PRESETS='
-lv2   example-files/lv2-partobs           EXAMPLES/LV
-ap    example-files/alpha-pinene-partobs  EXAMPLES/AP
-sir   example-files/sir                   EXAMPLES/SIR
-nfkb  example-files/nfkb                  EXAMPLES/NFKB
+lv2   example-files/lotka-volterra-partobs  EXAMPLES/LV    20000
+ap    example-files/alpha-pinene-partobs    EXAMPLES/AP    10000
+sir   example-files/sir-partobs             EXAMPLES/SIR   20000
+nfkb  example-files/nfkb-partobs            EXAMPLES/NFKB  20000
 '
 SELF="$VALIDATION/run_validation.sh"
 
@@ -244,9 +247,9 @@ free_port() {
 }
 
 # A problem is a directory on each side. select_problem takes a preset line
-# ("name c_dir matlab_dir") or the command-line options and fills six values,
-# as absolute paths.
-P_NAME="" P_CUQDYN="" P_SACESS="" P_DATA="" P_MATLAB="" P_MATLAB_NAME=""
+# ("name c_dir matlab_dir budget") or the command-line options and fills six
+# values, the paths absolute.
+P_NAME="" P_CUQDYN="" P_DATA="" P_MATLAB="" P_MATLAB_NAME="" P_BUDGET=""
 
 under_repo() {
   # under_repo <repo> <path>: absolute as given, otherwise relative to the repo
@@ -257,8 +260,8 @@ under_repo() {
 }
 
 select_problem() {
-  local name c_dir matlab_dir
-  read -r name c_dir matlab_dir <<<"$1"
+  local name c_dir matlab_dir budget
+  read -r name c_dir matlab_dir budget <<<"$1"
   if [ -z "$name" ]; then
     [ -n "$C_PROBLEM" ] || die "the C side needs --c_problem=DIR (or --problem=<preset>)"
     c_dir="$(under_repo "$C_REPO" "${C_PROBLEM%/}")"
@@ -271,9 +274,10 @@ select_problem() {
   fi
   [ -d "$c_dir" ] || die "$name: C problem directory not found: $c_dir"
   P_NAME="$name"
-  P_CUQDYN="$c_dir/cuqdyn.xml"
-  P_SACESS="$c_dir/sacess-serial.xml"
+  P_CUQDYN="$c_dir/cuqdyn.json"
   P_DATA="$c_dir/data.txt"
+  # --budget wins over the preset's; with neither, the configuration's stands.
+  P_BUDGET="${BUDGET:-$budget}"
   P_MATLAB=""
   if [ -n "$matlab_dir" ] && [ -n "$MATLAB_REPO" ]; then
     P_MATLAB="$(under_repo "$MATLAB_REPO" "$matlab_dir")"
@@ -284,14 +288,14 @@ select_problem() {
 
 check_c_files() {
   local f
-  for f in "$P_CUQDYN" "$P_SACESS" "$P_DATA"; do
+  for f in "$P_CUQDYN" "$P_DATA"; do
     [ -f "$f" ] || die "$P_NAME: file not found: $f"
   done
 }
 
 # write_settings <dir>: the hand-over to MATLAB and the comparators, plus, with
-# --budget, a copy of the sacess XML carrying that budget (P_SACESS then points
-# to the copy, so both sides get the same number).
+# a budget (--budget or the preset's), a copy of the configuration carrying it
+# (P_CUQDYN then points to the copy, so both sides get the same number).
 #
 # The SLURM tasks of one campaign share the directory and write the same
 # content, so both files are written aside and moved into place: a reader never
@@ -302,13 +306,13 @@ write_settings() {
   mkdir -p "$dir"
   check_c_files
   tmp="$dir/.tmp.$$.${SLURM_ARRAY_TASK_ID:-0}"
-  if [ -n "$BUDGET" ]; then
-    "$PYTHON" "$VALIDATION/tools/problem_info.py" --set-budget "$BUDGET" "$P_SACESS" "$tmp.xml" ||
-      die "$P_NAME: cannot set the budget in $P_SACESS"
-    mv "$tmp.xml" "$dir/sacess.xml"
-    P_SACESS="$dir/sacess.xml"
+  if [ -n "$P_BUDGET" ]; then
+    "$PYTHON" "$VALIDATION/tools/problem_info.py" --set-budget "$P_BUDGET" "$P_CUQDYN" "$tmp.json" ||
+      die "$P_NAME: cannot set the budget in $P_CUQDYN"
+    mv "$tmp.json" "$dir/cuqdyn.json"
+    P_CUQDYN="$dir/cuqdyn.json"
   fi
-  "$PYTHON" "$VALIDATION/tools/problem_info.py" "$P_CUQDYN" "$P_SACESS" "$P_DATA" "$P_NAME" \
+  "$PYTHON" "$VALIDATION/tools/problem_info.py" "$P_CUQDYN" "$P_DATA" "$P_NAME" \
     >"$tmp.txt" || die "$P_NAME: cannot read the C side of the problem"
   {
     [ -z "$P_MATLAB" ] || echo "matlab_problem $P_MATLAB"
@@ -436,7 +440,7 @@ cmd_layer5() {
 
   echo "=== $P_NAME: C pipeline, MEIGO served by MATLAB (port $port, base seed $BASE_SEED) ==="
   CUQDYN_MEIGO_PORT="$port" CUQDYN_MEIGO_TRACE_DIR="$out/c" \
-    "$BIN/pipeline_meigo" solve -c "$P_CUQDYN" -s "$P_SACESS" -d "$P_DATA" -o "$out/c/" \
+    "$BIN/pipeline_meigo" solve -c "$P_CUQDYN" -d "$P_DATA" -o "$out/c/" \
     >"$out/c/run.log" 2>&1 &
   c_pid=$!
   sleep 2
@@ -476,7 +480,7 @@ cmd_layer6() {
       # Wall clock per seed, so the two sides can be compared on cost as well
       # as on results. gen_baseline.m writes the same file on its side.
       start=$(date +%s.%N)
-      SACESS_SEED="$seed" "$CLI" solve -c "$P_CUQDYN" -s "$P_SACESS" -d "$P_DATA" \
+      SACESS_SEED="$seed" "$CLI" solve -c "$P_CUQDYN" -d "$P_DATA" \
         -o "$out/c/seed_$seed/" >"$out/c/seed_$seed/run.log" 2>&1 ||
         die "C seed $seed failed - see $out/c/seed_$seed/run.log"
       awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN{printf "seconds %.3f\n", b-a}' \

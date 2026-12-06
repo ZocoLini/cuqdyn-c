@@ -15,8 +15,8 @@ if(CUQDYN_SANITIZE)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-# HDF5's build leaves its own output directory in the cache; the top-level
-# file resets it only after register.cmake has run.
+# The comparators go to <build>/validation, where run_validation.sh looks for
+# them, whatever output directory the cache holds.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 set(VALIDATION_DIR ${CMAKE_CURRENT_SOURCE_DIR})
@@ -45,26 +45,26 @@ target_compile_options(test_baseline PRIVATE -O0 -g -UNDEBUG)
 add_test(
     NAME layer2_4_lv2
     COMMAND
-        test_baseline ${VALIDATION_DIR} lv2 ${EXAMPLES}/lv2-partobs/cuqdyn.xml
-        ${EXAMPLES}/lv2-partobs/data.txt
+        test_baseline ${VALIDATION_DIR} lv2 ${EXAMPLES}/lotka-volterra-partobs/cuqdyn.json
+        ${EXAMPLES}/lotka-volterra-partobs/data.txt
 )
 add_test(
     NAME layer2_4_sir
     COMMAND
-        test_baseline ${VALIDATION_DIR} sir ${EXAMPLES}/sir/cuqdyn.xml
-        ${EXAMPLES}/sir/data.txt
+        test_baseline ${VALIDATION_DIR} sir ${EXAMPLES}/sir-partobs/cuqdyn.json
+        ${EXAMPLES}/sir-partobs/data.txt
 )
 add_test(
     NAME layer2_4_nfkb
     COMMAND
-        test_baseline ${VALIDATION_DIR} nfkb ${EXAMPLES}/nfkb/cuqdyn.xml
-        ${EXAMPLES}/nfkb/data.txt
+        test_baseline ${VALIDATION_DIR} nfkb ${EXAMPLES}/nfkb-partobs/cuqdyn.json
+        ${EXAMPLES}/nfkb-partobs/data.txt
 )
 add_test(
     NAME layer2_4_ap
     COMMAND
         test_baseline ${VALIDATION_DIR} ap
-        ${EXAMPLES}/alpha-pinene-partobs/cuqdyn.xml
+        ${EXAMPLES}/alpha-pinene-partobs/cuqdyn.json
         ${EXAMPLES}/alpha-pinene-partobs/data.txt
 )
 
@@ -78,7 +78,7 @@ add_test(
     NAME layer3_lv2
     COMMAND
         test_cost_replay ${VALIDATION_DIR}/references/lv2.txt
-        ${EXAMPLES}/lv2-partobs/cuqdyn.xml ${EXAMPLES}/lv2-partobs/data.txt
+        ${EXAMPLES}/lotka-volterra-partobs/cuqdyn.json ${EXAMPLES}/lotka-volterra-partobs/data.txt
 )
 
 set_tests_properties(
@@ -121,9 +121,8 @@ add_test(
     NAME layer5_loopback_lv2
     COMMAND
         bash ${VALIDATION_DIR}/c/loopback_check.sh $<TARGET_FILE:pipeline_meigo>
-        ${EXAMPLES}/lv2-partobs/cuqdyn.xml
-        ${EXAMPLES}/lv2-partobs/sacess-serial.xml
-        ${EXAMPLES}/lv2-partobs/data.txt
+        ${EXAMPLES}/lotka-volterra-partobs/cuqdyn.json
+        ${EXAMPLES}/lotka-volterra-partobs/data.txt
         ${CMAKE_CURRENT_BINARY_DIR}/loopback_lv2 "0.5 0.02 0.02 0.5"
 )
 

@@ -5,8 +5,8 @@ function pb = load_problem(settings_file, varargin)
 %   pb = load_problem(settings_file, 'Solver', 'cvodes', 'LocalSolver', 'dhc')
 %
 % settings_file is the hand-over run_validation.sh writes for every run: what
-% tools/problem_info.py extracts from the C side of the problem (cuqdyn XML,
-% sacess XML, data file) plus where the MATLAB side lives:
+% tools/problem_info.py extracts from the C side of the problem (cuqdyn.json,
+% data file) plus where the MATLAB side lives:
 %
 %   matlab_problem       a CUQDyn1_Plus problem directory: define_problem_<X>.m
 %                        with prob_mod_dynamics_<X>.m, prob_mod_cost_<X>.m and
@@ -137,11 +137,11 @@ end
 [ode_options, ~] = cuqdyn_odeset_from_options(opts.ode);
 [~, pb.Y_true] = ode15s(@(t, y) pb.dynamics(t, y, pb.true_params), pb.times, pb.y0, ode_options);
 opts.cost = cuqdyn_cost_options_from_problem(problem, pb.Y_true, pb.observed_idx);
-% A known sigma is a number the C side reads from its XML, while the MATLAB
+% A known sigma is a number the C side reads from its configuration, while the MATLAB
 % definition derives it by a convention (a percentage of the mean reference
 % trajectory) that the example runners do not all share. Both sides must weigh
 % the residuals alike or every layer fails for a reason unrelated to the port,
-% so the XML value is used; compare_sides reports how far the derivation is.
+% so the configured value is used; compare_sides reports how far the derivation is.
 pb.sigma_matlab = [];
 if strcmpi(char(opts.cost.residual_model), 'known_sigma')
     pb.sigma_matlab = opts.cost.sigma(:).';
@@ -223,7 +223,7 @@ end
 end
 
 function checks = compare_sides(pb, st)
-% The XMLs carry rounded decimal text, hence a relative tolerance rather than
+% The configurations carry rounded decimal text, hence a relative tolerance rather than
 % equality; 1e-9 is far below anything that changes a result.
 tol = 1e-9;
 checks = struct('field', {}, 'ok', {}, 'warning', {}, 'report', {});

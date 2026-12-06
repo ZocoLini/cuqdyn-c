@@ -11,7 +11,7 @@
  * comparison fully deterministic while covering exactly the region a real
  * search visits (bounds, stiff corners, wild intermediate points included).
  *
- *   ./test_cost_replay <references/<model>.txt> <cuqdyn_config.xml> <data_file> [rel_tol]
+ *   ./test_cost_replay <references/<model>.txt> <cuqdyn.json> <data_file> [rel_tol]
  *
  * The recorded search is the [evals] section of the model's reference file
  * ("n_evals n_params", then one row "theta_1 ... theta_p J" per evaluation).
@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
 {
     if (argc < 4)
     {
-        fprintf(stderr, "Usage: %s <reference.txt> <cuqdyn_config.xml> <data_file> [rel_tol]\n", argv[0]);
+        fprintf(stderr, "Usage: %s <reference.txt> <cuqdyn.json> <data_file> [rel_tol]\n", argv[0]);
         return 2;
     }
     double rel_tol = 1e-3;
@@ -59,7 +59,7 @@ int main(int argc, char *argv[])
         return 77; /* ctest SKIP_RETURN_CODE */
     }
 
-    if (init_cuqdyn_context_from_file(argv[2]) == NULL)
+    if (init_cuqdyn_context_from_file(argv[2], NULL) == NULL)
     {
         fprintf(stderr, "ERROR: cannot read cuqdyn config %s\n", argv[2]);
         fclose(f);

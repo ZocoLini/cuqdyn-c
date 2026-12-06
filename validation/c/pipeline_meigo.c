@@ -182,12 +182,13 @@ static double evaluate(experiment_total *exp, double *x, double **residuals, lon
     return j;
 }
 
-N_Vector execute_ess_solver(const char *config_file, const char *output, N_Vector texp, SUNMatrix yexp,
-                            N_Vector initial_condition, N_Vector initial_params, int *observed_idx)
+N_Vector execute_ess_solver(const struct SacessConf *sacess_conf, const char *output, N_Vector texp, SUNMatrix yexp,
+                            N_Vector initial_condition, N_Vector initial_params, int *observed_idx, EssComm comm)
 {
-    (void) config_file;
+    (void) sacess_conf;
     (void) output;
     (void) initial_params;
+    (void) comm;
 
     const CuqdynConf *conf = get_cuqdyn_conf(get_cuqdyn_context());
     const long n_params = conf->ode_expr.p_count;

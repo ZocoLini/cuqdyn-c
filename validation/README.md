@@ -8,7 +8,7 @@ faithful, on the four models of the CUQDyn1_Plus preprint: `lv2`
 FIM).
 
 **Status: every deterministic layer is green** — 79/79 kernel checks and
-71/71 pipeline checks (lv2 12, ap 12, sir 10, nfkb 37), about 6 seconds of
+71/71 pipeline checks (lv2 12, ap 12, sir 10, nfkb 37), a few seconds of
 `ctest`. Layer 5 (the C pipeline driven by MATLAB's MEIGO with `dhc`, full
 budgets, 108 launches over the four problems): **no cost mismatch on any
 identical prefix**. On lv2 (31 launches) both sides evaluate the same θ
@@ -26,7 +26,7 @@ bands agree to 6e-3 (lv2, whose ensemble holds the 4 neighbouring optima),
 agreeing to 3.4e-6 (3.1e-4 worst, the stiff model's integration tolerance);
 after the flip every launch lands in a different basin of its non-identifiable
 landscape (J 0.3-76% apart), so its final outputs (θ̂ 10%, medians 7%, bands
-56%, Cov_p 75%) are informative only, as designed. Layer 6 (statistical: the production CLI with sacess against MATLAB with MEIGO, 10 seeds per side, matched budgets): lv2, ap and sir agree — LOO-median parameters 1.000, band widths 1.000-1.004, empirical coverage 1.000 on both sides, θ̂ of the full fit within 0.4% (lv2, where the two local solvers differ); nfkb spreads as its non-identifiability dictates (parameter medians 0.3-15× apart between the two optimisers, observed-state band widths 0.95-1.08, hidden-state ones 0.7-5.7×) with coverage 1.000 on all 15 states on both sides.
+56%, Cov_p 75%) are informative only, as designed. Layer 6 (statistical: the production CLI with sacess against MATLAB with MEIGO, 10 seeds per side, matched budgets): lv2, ap and sir agree — LOO-median parameters 0.999-1.000, band widths 0.999-1.007, empirical coverage 1.000 on both sides, θ̂ of the full fit within 0.7% (lv2, where the two local solvers differ); nfkb spreads as its non-identifiability dictates (LOO-median parameters 0.13-13× apart between the two optimisers, observed-state band widths 0.98-1.28, hidden-state ones 0.7-2.9×) with coverage 1.000 on every state on the MATLAB side and on 14 of the 15 on the C side (0.986 on the hidden y14).
 Layers 1-4 need no MATLAB: their references are versioned as plain text.
 
 Everything is driven by one script, `validation/run_validation.sh`:
@@ -144,7 +144,7 @@ the location of the script:
 
 ```bash
 C=$HOME/cuqdyn-c
-validation/run_validation.sh build   --c_repo=$C   # ~10 min the first time (GSL, HDF5, CVODES)
+validation/run_validation.sh build   --c_repo=$C   # ~10 min the first time (GSL, CVODES)
 validation/run_validation.sh layer 1 --c_repo=$C   # algebra kernels, 79 checks
 validation/run_validation.sh layer 2 --c_repo=$C   # integration + sensitivities, and layer 4
 validation/run_validation.sh layer 3 --c_repo=$C   # cost replay (lv2)
@@ -226,7 +226,7 @@ the report. Every launch k (0 = the full fit, then each leave-one-out refit in
 order) is seeded `base_seed + k` on both sides, so a rounding flip in one launch
 cannot contaminate the next. On the C side each `eval` goes through the
 library's real `obj_func`; on the MATLAB side through the published
-`prob_mod_cost_*`, both integrating with CVODES (BDF, dense, the XML
+`prob_mod_cost_*`, both integrating with CVODES (BDF, dense, the configured
 tolerances). The MATLAB copy computes its sensitivities with CVODES too
 (`odeSensitivity`), like the C port; they agree with the layer-2 complex-step
 references to ~1e-4 and reproduce the layer-4 delta bands to ~1e-5. MEIGO runs
@@ -242,10 +242,14 @@ decision. `CUQDYN_L5_LOCAL_SOLVER=lsqnonlin` restores the reference local solver
 `--side=matlab` and `--side=report` run one half, for when the two sides live on
 different machines: copy `results/layer6/<name>/` across and run the report.
 
-Both layers take their budget from `<maxevaluation>` of the problem's
-`sacess-serial.xml` and hand the same number to MEIGO; the examples carry the
-budget of the MATLAB runs (20000 evaluations for lv2, sir and nfkb, 10000 for
-ap). `--budget=N` overrides it on both sides at once.
+Both layers take their budget from the `PRESETS` table of `run_validation.sh`,
+the budget of the MATLAB runs the references were frozen with (20000
+evaluations for lv2, sir and nfkb, 10000 for ap), and hand the same number to
+MEIGO. The examples carry the smaller budget of the MATLAB example scripts for
+lv2 and sir, so the harness runs a copy of `cuqdyn.json` with
+`opt_solver.run.stopping_criteria.maxevaluation` replaced, written next to the
+results. `--budget=N` overrides it on both sides at once; a problem given with
+`--c_problem` keeps the budget of its own `cuqdyn.json`.
 
 ## Where results go
 
@@ -263,6 +267,7 @@ Nothing a run writes is versioned. Everything lands under `--output_dir`
 | `layer 6` | `layer6/<name>/report.md` (+ PNGs with matplotlib) | distributions side by side |
 | | `layer6/<name>/c/seed_<k>/`, `matlab/seed_<k>/` | one full run per seed, with `timing.txt` |
 | any `layer` | `<layer>/<name>/settings.txt` | the exact problem and run settings both sides used |
+| | `<layer>/<name>/cuqdyn.json` | the configuration the C side ran with when a budget applies (preset or `--budget`): the example's, with that budget |
 | `--sbatch` | `slurm/layer<N>_<name>_<job>.log` | the job logs |
 | `report` | `REPORT.md` | the summary lines of every report found |
 | `references` | **the repository**: `references/golden.txt`, `references/<name>.txt` | the versioned references; under `references/<name>/`: `settings.txt`, `check_problem.log` (do both sides define the same problem?) and the MATLAB logs |
@@ -275,29 +280,28 @@ which maps `--problem=lv2|ap|sir|nfkb` to the two directories.
 
 | Side | What | Option |
 |---|---|---|
-| C | the three files the CLI takes, the layout of `example-files/<x>/`: `cuqdyn.xml`, `sacess-serial.xml`, `data.txt` | `--c_problem=DIR`, relative to `--c_repo` |
+| C | the two files the serial CLI takes, the layout of `example-files/<x>/`: `cuqdyn.json` (model, UQ and eSS settings) and `data.txt` | `--c_problem=DIR`, relative to `--c_repo` |
 | MATLAB | a CUQDyn1_Plus problem directory: `define_problem_<X>.m`, `prob_mod_dynamics_<X>.m`, `prob_mod_cost_<X>.m` and its data folder (`EXAMPLES/problem_definition_template.m`) | `--matlab_problem=DIR`, relative to `--matlab_repo`, plus `--matlab_problem_name=X` if the directory holds several definitions |
 | both | a short name for the references and the outputs | `--name=NAME` (default: the basename of the C directory) |
 
 The validation carries no problem files of its own: the C side of every
 preset is an `example-files/` directory (`alpha-pinene-partobs/` is the
 CUQDyn1_Plus alpha-pinene case, y5 hidden, next to the fully observed
-`alpha-pinene/`). The eSS budget of every example is the one the MATLAB runs
-use, and the nfkb sigmas carry the full precision of the MATLAB reference, so
-both sides always optimise the same problem with the same number of
-evaluations.
+`alpha-pinene/`). The presets set the eSS budget of the MATLAB runs, and the
+nfkb sigmas carry the full precision of the MATLAB reference, so both sides
+always optimise the same problem with the same number of evaluations.
 
 1. **Check that both sides describe the same problem.** `references` does it
    before freezing anything, and the layer-5 smoke run below exercises it too:
    `matlab/check_problem.m` compares what is defined twice — number of states
    and parameters, time grid, initial condition, observed states, bounds,
-   initial point and residual model. A mismatch is an error: fix the XML or the
-   definition. What is only a run setting comes from the C files and is handed
+   initial point and residual model. A mismatch is an error: fix `cuqdyn.json`
+   or the definition. What is only a run setting comes from the C files and is handed
    to MATLAB, so the two sides cannot drift: α, the integration tolerances, the
    eSS budget, and a known σ (MATLAB derives σ from the reference trajectory by
    a convention the example runners do not all share — `define_problem_SIR.m`
    averages over all times, `run_SIR_CUQDyn1Plus.m` over t > 0 — so the check
-   only warns when the derivation and the XML differ).
+   only warns when the derivation and `cuqdyn.json` differ).
 
 1. **Smoke-test the end-to-end layers**: the same options with
    `layer 5 --budget=300`, then `layer 6 --seeds=2 --budget=300`. They need no
@@ -311,7 +315,8 @@ evaluations.
    FIM ill-conditioned (next section). Commit them.
 
 1. **Make it a preset** so that `--problem=<name>` and `--problem=all` include
-   it: one line in the `PRESETS` table of `run_validation.sh`, and one
+   it: one line in the `PRESETS` table of `run_validation.sh` (with the
+   budget its references were generated with), and one
    `add_test` per layer in `CMakeLists.txt` next to the existing ones so that
    it runs under `ctest`.
 
@@ -389,20 +394,20 @@ Diagnosis:
 - `conformal q_low/q_up` fails → `conformal_bands.c` or `matlab.c:quantile`.
   The cleanest possible signal: identical inputs.
 - `trajectory` fails but the sensitivities do not → integrator configuration
-  (compare the XML with `opts.ode`) or the ODE itself (parameter order — see
+  (compare `tolerances` in `cuqdyn.json` with `opts.ode`) or the ODE itself (parameter order — see
   the warning below).
 - `sens dtheta_k` fails for some k → CVODES sensitivity precision on those
   parameters; if they are the tiny-scale ones, look at `pbar`.
 - only `cov_p` / `std_y` / `delta` fail with layer 2 green → the difference is
   amplified in the FIM: read the `rank` and `condition number` the harness
   prints before suspecting the code.
-- `sigma XML vs MATLAB` fails → the `<sigma>` in the config does not match what
-  MATLAB derives; everything else fails in cascade. Fix the XML.
+- `sigma config vs MATLAB` fails → `cost.sigma` in `cuqdyn.json` does not match
+  what MATLAB derives; everything else fails in cascade. Fix the configuration.
 - layer 5 reports a cost mismatch before any flip → compare the two `evals_<k>.txt`
   at that row: the θ is the same, so the difference is in what C fed to
   `obj_func` for that launch (the held-out point, the data slice, the weights).
 
-The lv2 preset is `example-files/lv2-partobs/`, which defines the ODE by
+The lv2 preset is `example-files/lotka-volterra-partobs/`, which defines the ODE by
 expressions; the compiled `lotka-volterra` model used to swap p3 and p4 with
 respect to `prob_mod_dynamics_LV.m` (fixed in #15). The compiled `nfkb` model
 is verified term by term.
@@ -411,8 +416,9 @@ is verified term by term.
 
 Every run is one `run_validation.sh` command line, and it leaves next to its
 results what is needed to launch it again: `run_info.txt` (the command line,
-the commit, the MATLAB executable, host, date, seeds) and `settings.txt` (the
-problem and the run settings exactly as both sides used them).
+the commit, the MATLAB executable, host, date, seeds), `settings.txt` (the
+problem and the run settings exactly as both sides used them) and, when a
+budget applies, the `cuqdyn.json` the C side ran with.
 
 What was measured on drago (MATLAB R2024b, 2026-09-21):
 
@@ -444,7 +450,7 @@ How it is obtained:
 - Seeds on one side do not correspond to seeds on the other in layer 6, which
   is why it compares distributions.
 - Optimiser budgets, α, the integration tolerances and a known σ cannot differ
-  between sides: MATLAB takes them from the XML files the C side runs with
+  between sides: MATLAB takes them from the configuration the C side runs with
   (`tools/problem_info.py` → `settings.txt` → `matlab/load_problem.m`).
 - Bit-for-bit repeatability holds on one machine, MATLAB release and build. A
   different MATLAB release, BLAS or compiler changes the last digits, and eSS
@@ -462,7 +468,7 @@ How it is obtained:
   start); layer 6 measures the production C as it is, warm start included.
 - **Layer 6 compares two different optimisers** (sacess with `dhc`, MEIGO with
   `lsqnonlin`), each with its own randomness, so its numbers are what they are:
-  on nfkb the parameter medians differ up to 15× between the two because the
+  on nfkb the parameter medians differ up to 13× between the two because the
   problem is non-identifiable, not because of the port — layer 5 is the
   deterministic check of the same pipeline.
 - **Local solver.** MEIGO uses `lsqnonlin`, the sacess configs use `dhc`. Both
@@ -471,7 +477,7 @@ How it is obtained:
   both sides, with `dhc` (see above).
 - **The weak-direction reliability diagnostic** (`local_reliability()` in
   `cuqdyn_fim_covariance.m`, Algorithm 4 step 8 of the paper) is not ported:
-  `weak_fraction_threshold` is parsed from the XML but never read.
+  `fim.weak_fraction_threshold` is parsed from the configuration but never read.
   `test_golden.c` prints `NOT IMPLEMENTED IN C` where it would apply.
 - **The parametric bootstrap** (`bootstrap_trajectory_uq.m`, paper section
   2.7): an optional post-fit workflow, not ported.
