@@ -5,7 +5,7 @@
 #
 # Commands
 #   build         configure and build with validation/ registered (the top-level
-#                 CMakeLists.txt is not edited)
+#                 CMakeLists.txt is not edited); with --np, the MPI build
 #   layer <1..6>  run one layer; layers 2 and 4 share one comparator
 #   references    regenerate the versioned MATLAB references of layers 1-4 for a
 #                 problem (validation/references/<name>.txt, plus golden.txt for
@@ -34,13 +34,22 @@
 #                        is no executable (clusters)
 #   --python=EXE         python3 with numpy (default: $PYTHON, then python3)
 #   --env=FILE           sourced first: compilers, cmake, rust
-#   --build_dir=DIR      default: <c_repo>/build/release-serial
+#   --build_dir=DIR      default: <c_repo>/build/release-serial, or
+#                        <c_repo>/build/release-mpi with --np
 #   --output_dir=DIR     default: validation/results; never versioned
 #
 # Run settings
 #   --seeds=N            layer 6: seeds 1..N on both sides (default 10)
 #   --seed_list="3 4"    layer 6: exactly these seeds
 #   --side=c|matlab|report|all   layer 6: one half only (default all)
+#   --np=N               layer 6: the C side is the MPI build under N processes
+#                        with the example's sacess-mpi.json at the same budget,
+#                        the parallel run of #23; its seeds go to c-np<N>/ and
+#                        the comparison to report-np<N>.md, next to the serial
+#                        ones. The MATLAB side does not change, so --side=c
+#                        reuses its seeds
+#   --mpirun="CMD"       layer 6 with --np: the launcher, given -n N after it
+#                        (default: mpirun -x SACESS_SEED, OpenMPI)
 #   --base_seed=N        layer 5: launch k is seeded N + k (default 20260917)
 #   --port=N             layer 5: TCP port on 127.0.0.1 (default: a free one)
 #   --budget=N           eSS evaluations, for smoke runs (default: the preset's,
@@ -56,6 +65,8 @@
 #   validation/run_validation.sh layer 5 --c_repo=$C --matlab_repo=$M --problem=lv2 --budget=300
 #   validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=all --sbatch \
 #       --matlab_module=MATLAB/2024b
+#   validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=lv2 --np=30 \
+#       --side=c --sbatch
 #   validation/run_validation.sh references --c_repo=$C --matlab_repo=$M --problem=lv2
 #   validation/run_validation.sh layer 5 --c_repo=$C --matlab_repo=$M \
 #       --c_problem=example-files/linear-cascade-partobs \
@@ -128,6 +139,8 @@ PORT=""
 BUDGET=""
 SBATCH=0
 SBATCH_OPTS=""
+NP=""
+MPIRUN="mpirun -x SACESS_SEED"
 PASS_THROUGH=()
 
 for arg in "$@"; do
@@ -152,6 +165,8 @@ for arg in "$@"; do
   --base_seed=*) BASE_SEED="${arg#*=}" ;;
   --port=*) PORT="${arg#*=}" ;;
   --budget=*) BUDGET="${arg#*=}" ;;
+  --np=*) NP="${arg#*=}" ;;
+  --mpirun=*) MPIRUN="${arg#*=}" ;;
   --sbatch) SBATCH=1 ;;
   --sbatch_opts=*) SBATCH_OPTS="${arg#*=}" ;;
   -h | --help)
@@ -198,7 +213,14 @@ if [ -z "$MEIGO" ]; then
   MEIGO="${MEIGO64_PATH:-$C_REPO/CUQDyn/Matlab/MEIGO64-master}"
 fi
 MEIGO="$(abspath "$MEIGO")"
-[ -n "$BUILD_DIR" ] || BUILD_DIR="$C_REPO/build/release-serial"
+case "$NP" in
+"" | [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9]) ;;
+*) die "--np needs a number of processes, got: $NP" ;;
+esac
+# The variant of scripts/build.sh: MPI only for a parallel run.
+VARIANT=serial
+[ -z "$NP" ] || VARIANT=mpi
+[ -n "$BUILD_DIR" ] || BUILD_DIR="$C_REPO/build/release-$VARIANT"
 BUILD_DIR="$(abspath "$BUILD_DIR")"
 [ -n "$OUTPUT_DIR" ] || OUTPUT_DIR="$VALIDATION/results"
 OUTPUT_DIR="$(abspath "$OUTPUT_DIR")"
@@ -249,7 +271,7 @@ free_port() {
 # A problem is a directory on each side. select_problem takes a preset line
 # ("name c_dir matlab_dir budget") or the command-line options and fills six
 # values, the paths absolute.
-P_NAME="" P_CUQDYN="" P_DATA="" P_MATLAB="" P_MATLAB_NAME="" P_BUDGET=""
+P_NAME="" P_CUQDYN="" P_DATA="" P_MATLAB="" P_MATLAB_NAME="" P_BUDGET="" P_SACESS=""
 
 under_repo() {
   # under_repo <repo> <path>: absolute as given, otherwise relative to the repo
@@ -276,6 +298,8 @@ select_problem() {
   P_NAME="$name"
   P_CUQDYN="$c_dir/cuqdyn.json"
   P_DATA="$c_dir/data.txt"
+  # The solver of an MPI run (#23): only read with --np.
+  P_SACESS="$c_dir/sacess-mpi.json"
   # --budget wins over the preset's; with neither, the configuration's stands.
   P_BUDGET="${BUDGET:-$budget}"
   P_MATLAB=""
@@ -305,7 +329,7 @@ write_settings() {
   local dir="$1" tmp
   mkdir -p "$dir"
   check_c_files
-  tmp="$dir/.tmp.$$.${SLURM_ARRAY_TASK_ID:-0}"
+  tmp="$dir/.tmp.${SLURM_JOB_ID:-0}.$$.${SLURM_ARRAY_TASK_ID:-0}"
   if [ -n "$P_BUDGET" ]; then
     "$PYTHON" "$VALIDATION/tools/problem_info.py" --set-budget "$P_BUDGET" "$P_CUQDYN" "$tmp.json" ||
       die "$P_NAME: cannot set the budget in $P_CUQDYN"
@@ -330,7 +354,7 @@ write_run_info() {
   if [ -n "$(git -C "$C_REPO" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
     commit="$commit (with uncommitted changes)"
   fi
-  tmp="$dir/.run_info.$$.${SLURM_ARRAY_TASK_ID:-0}"
+  tmp="$dir/.run_info.${SLURM_JOB_ID:-0}.$$.${SLURM_ARRAY_TASK_ID:-0}"
   {
     echo "command $COMMAND_LINE"
     echo "date $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -340,6 +364,7 @@ write_run_info() {
     echo "layer5_base_seed $BASE_SEED"
     echo "layer5_local_solver ${CUQDYN_L5_LOCAL_SOLVER:-dhc}"
     echo "layer6_seeds ${SEED_LIST:-1..$SEEDS}"
+    [ -z "$NP" ] || echo "layer6_np $NP ($MPIRUN)"
   } >"$tmp"
   mv "$tmp" "$dir/run_info.txt"
 }
@@ -379,7 +404,7 @@ cmd_build() {
   # Configuring an existing build directory again only adds the hook.
   (
     cd "$BUILD_DIR"
-    cmake -DCMAKE_TOOLCHAIN_FILE="$C_REPO/toolchains/serial_toolchain.cmake" \
+    cmake -DCMAKE_TOOLCHAIN_FILE="$C_REPO/toolchains/${VARIANT}_toolchain.cmake" \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_PROJECT_cuqdyn_INCLUDE="$VALIDATION/cmake/register.cmake" \
       "$C_REPO"
@@ -463,28 +488,74 @@ cmd_layer5() {
 
 cmd_layer6() {
   local out="$OUTPUT_DIR/layer6/$P_NAME" seeds seed start
+  # The C side of a parallel run lives next to the serial one, so both are
+  # compared with the same MATLAB seeds.
+  local c_out="$out/c" report="$out/report.md" launch=() note=()
   seeds="${SEED_LIST:-$(seq -s ' ' 1 "$SEEDS")}"
-  mkdir -p "$out/c" "$out/matlab"
-  write_settings "$out"
-  write_run_info "$out"
+  if [ -n "$NP" ]; then
+    c_out="$out/c-np$NP"
+    report="$out/report-np$NP.md"
+    # Word-split on purpose: the launcher may carry options.
+    read -r -a launch <<<"$MPIRUN"
+    launch+=(-n "$NP")
+  fi
+  mkdir -p "$c_out" "$out/matlab"
+  if [ -n "$NP" ]; then
+    # A parallel run writes its settings beside its seeds and never rewrites
+    # the ones the MATLAB seeds in $out were run with: it has to match them.
+    write_settings "$c_out"
+    if [ -f "$out/settings.txt" ]; then
+      cmp -s "$c_out/settings.txt" "$out/settings.txt" ||
+        die "$P_NAME: the settings of this run differ from $out/settings.txt, the ones its MATLAB seeds were run with (the budget?)"
+    else
+      cp "$c_out/settings.txt" "$out/settings.txt"
+    fi
+    case "$SIDE" in
+    all | c) write_run_info "$c_out" ;;
+    matlab) write_run_info "$out" ;;
+    esac
+  else
+    write_settings "$out"
+    write_run_info "$out"
+  fi
+
+  if [ -n "$NP" ] && { [ "$SIDE" = all ] || [ "$SIDE" = c ]; }; then
+    [ -f "$P_SACESS" ] || die "$P_NAME: --np needs $P_SACESS, the solver of an MPI run"
+    # The solver an MPI run takes with -s, kept with the seeds. It gets the
+    # budget the serial side runs with (settings.txt), so every eSS run is
+    # given the same number of evaluations on both sides. Under saCeSS that
+    # number is shared by the processes of the run (see README.md).
+    local budget
+    budget="$(awk '$1 == "maxeval" {print $2}' "$c_out/settings.txt")"
+    [ -n "$budget" ] || die "$P_NAME: no maxeval in $c_out/settings.txt"
+    "$PYTHON" "$VALIDATION/tools/problem_info.py" --set-budget "$budget" "$P_SACESS" \
+      "$c_out/.sacess.${SLURM_JOB_ID:-0}.$$.json" || die "$P_NAME: cannot set the budget in $P_SACESS"
+    mv "$c_out/.sacess.${SLURM_JOB_ID:-0}.$$.json" "$c_out/sacess-mpi.json"
+  fi
 
   if [ "$SIDE" = all ] || [ "$SIDE" = c ]; then
     need_binary "$CLI"
     for seed in $seeds; do
-      if [ -f "$out/c/seed_$seed/cuqdyn-results.txt" ]; then
+      if [ -f "$c_out/seed_$seed/cuqdyn-results.txt" ]; then
         echo "$P_NAME: C seed $seed already done, skipping"
         continue
       fi
-      mkdir -p "$out/c/seed_$seed"
-      echo "=== $P_NAME: C seed $seed ==="
+      mkdir -p "$c_out/seed_$seed"
+      echo "=== $P_NAME: C seed $seed${NP:+ ($NP processes)} ==="
       # Wall clock per seed, so the two sides can be compared on cost as well
       # as on results. gen_baseline.m writes the same file on its side.
       start=$(date +%s.%N)
-      SACESS_SEED="$seed" "$CLI" solve -c "$P_CUQDYN" -d "$P_DATA" \
-        -o "$out/c/seed_$seed/" >"$out/c/seed_$seed/run.log" 2>&1 ||
-        die "C seed $seed failed - see $out/c/seed_$seed/run.log"
+      if [ -n "$NP" ]; then
+        SACESS_SEED="$seed" "${launch[@]}" "$CLI" solve -c "$P_CUQDYN" -s "$c_out/sacess-mpi.json" \
+          -d "$P_DATA" -o "$c_out/seed_$seed/" >"$c_out/seed_$seed/run.log" 2>&1 ||
+          die "C seed $seed failed - see $c_out/seed_$seed/run.log"
+      else
+        SACESS_SEED="$seed" "$CLI" solve -c "$P_CUQDYN" -d "$P_DATA" \
+          -o "$c_out/seed_$seed/" >"$c_out/seed_$seed/run.log" 2>&1 ||
+          die "C seed $seed failed - see $c_out/seed_$seed/run.log"
+      fi
       awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN{printf "seconds %.3f\n", b-a}' \
-        >"$out/c/seed_$seed/timing.txt"
+        >"$c_out/seed_$seed/timing.txt"
     done
   fi
 
@@ -499,8 +570,9 @@ cmd_layer6() {
   fi
 
   if [ "$SIDE" = all ] || [ "$SIDE" = report ]; then
-    "$PYTHON" "$VALIDATION/tools/compare_baseline.py" "$P_NAME" --c-dir "$out/c" \
-      --matlab-dir "$out/matlab" --report "$out/report.md"
+    [ -z "$NP" ] || note=(--c-mpi "$NP" "$c_out/sacess-mpi.json")
+    "$PYTHON" "$VALIDATION/tools/compare_baseline.py" "$P_NAME" --c-dir "$c_out" \
+      --matlab-dir "$out/matlab" --report "$report" ${note[@]+"${note[@]}"}
   fi
 }
 
@@ -536,7 +608,7 @@ submit() {
     --output="$OUTPUT_DIR/slurm/${JOB_TAG}_${JOB_WHAT}_$log.log" \
     --export=ALL,MATLAB_MODULE="$MATLAB_MODULE" $SBATCH_OPTS "${opts[@]}" \
     "$VALIDATION/tools/slurm_job.sh" "$SELF" "${JOB_COMMAND[@]}" "${PASS_THROUGH[@]}" \
-    ${1:+"$@"})
+    ${1:+"$@"}) || die "$JOB_TAG $JOB_WHAT: sbatch refused the job"
   echo "$id"
 }
 
@@ -545,10 +617,27 @@ submit_layer() {
   [ -z "$preset" ] || sel=("--problem=$P_NAME")
   JOB_COMMAND=(layer "$LAYER") JOB_TAG="layer$LAYER" JOB_WHAT="$P_NAME"
   if [ "$LAYER" = 6 ]; then
-    a=$(submit --array="1-$SEEDS" -- "${sel[@]}" --side=matlab --seed_list=@TASK@)
-    c=$(submit -- "${sel[@]}" --side=c)
-    r=$(submit --dependency="afterok:$a:$c" -- "${sel[@]}" --side=report)
-    echo "$P_NAME: MATLAB seeds job $a (array), C seeds job $c, report job $r"
+    # --side picks the halves to submit, so the C side of a parallel run can
+    # reuse the MATLAB seeds already in --output_dir.
+    local after="afterok" c_opts=()
+    # One SLURM task per MPI process, a core each, on as many nodes as needed.
+    [ -z "$NP" ] || c_opts=(--ntasks="$NP" --cpus-per-task=1)
+    if [ "$SIDE" = all ] || [ "$SIDE" = matlab ]; then
+      a=$(submit --array="1-$SEEDS" -- "${sel[@]}" --side=matlab --seed_list=@TASK@)
+      after="$after:$a"
+      echo "$P_NAME: MATLAB seeds job $a (array)"
+    fi
+    if [ "$SIDE" = all ] || [ "$SIDE" = c ]; then
+      c=$(submit ${c_opts[@]+"${c_opts[@]}"} -- "${sel[@]}" --side=c)
+      after="$after:$c"
+      echo "$P_NAME: C seeds job $c${NP:+ ($NP processes)}"
+    fi
+    if [ "$after" = afterok ]; then
+      r=$(submit -- "${sel[@]}" --side=report)
+    else
+      r=$(submit --dependency="$after" -- "${sel[@]}" --side=report)
+    fi
+    echo "$P_NAME: report job $r"
   else
     a=$(submit -- "${sel[@]}")
     echo "$P_NAME: job $a"
@@ -617,7 +706,7 @@ cmd_report() {
       tail -n 12 "$f"
       echo '```'
     done
-    for f in "$OUTPUT_DIR"/layer5/*/report.md "$OUTPUT_DIR"/layer6/*/report.md; do
+    for f in "$OUTPUT_DIR"/layer5/*/report.md "$OUTPUT_DIR"/layer6/*/report*.md; do
       [ -f "$f" ] || continue
       echo
       echo "## ${f#"$OUTPUT_DIR"/}"

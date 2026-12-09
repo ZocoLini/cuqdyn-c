@@ -21,6 +21,7 @@ noise is part of what is being measured.
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -220,11 +221,12 @@ def band_tables(mat_seeds, c_seeds, truth, times):
     return lines
 
 
-def timing_table(mat_seeds, c_seeds):
+def timing_table(mat_seeds, c_seeds, mpi=None):
     """Median wall clock per seed on each side, and how many times faster C is.
 
     Medians rather than means: one seed landing in a hard basin should not set
     the number. Runs made before timing.txt existed simply have no entry.
+    mpi is (processes, budget) when the C side was a parallel run.
     """
     m = [s["seconds"] for s in mat_seeds if s["seconds"] is not None]
     c = [s["seconds"] for s in c_seeds if s["seconds"] is not None]
@@ -248,7 +250,15 @@ def timing_table(mat_seeds, c_seeds):
         f"| C | {len(c)} | {med_c:.1f} | {min(c):.1f} | {max(c):.1f} |",
         "",
     ]
-    if med_c > 0:
+    if med_c > 0 and mpi is not None:
+        lines.append(
+            f"**C is {med_m / med_c:.1f}x faster** per seed, comparing medians. "
+            f"The C side ran on {mpi[0]} processes with the budget of its "
+            f"sacess-mpi.json ({mpi[1]} evaluations per eSS run), so this is "
+            "time to a result, not the cost of the same work."
+        )
+        lines.append("")
+    elif med_c > 0:
         lines.append(
             f"**C is {med_m / med_c:.1f}x faster** per seed, comparing medians "
             "at the same evaluation budget. This compares whole "
@@ -315,10 +325,21 @@ def main():
     ap.add_argument("--matlab-dir", required=True, help="MATLAB seeds (seed_<k>/)")
     ap.add_argument("--c-dir", required=True, help="C seeds (seed_<k>/)")
     ap.add_argument("--report", required=True, help="markdown report to write")
+    ap.add_argument(
+        "--c-mpi",
+        nargs=2,
+        metavar=("NP", "SACESS_JSON"),
+        help="the C side was the MPI build under NP processes, with this solver",
+    )
     args = ap.parse_args()
 
     mat_root = args.matlab_dir
     c_root = args.c_dir
+    mpi = None
+    if args.c_mpi:
+        with open(args.c_mpi[1], encoding="utf-8") as f:
+            run = json.load(f)["opt_solver"]["run"]
+        mpi = (int(args.c_mpi[0]), int(float(run["stopping_criteria"]["maxevaluation"])))
 
     mat_seeds = load_matlab_seeds(mat_root)
     c_seeds = load_c_seeds(c_root)
@@ -335,6 +356,18 @@ def main():
         f"MATLAB: {len(mat_seeds)} seeds ({rel(mat_root)})",
         f"C:      {len(c_seeds)} seeds ({rel(c_root)})",
         "",
+    ]
+    if mpi is not None:
+        lines += [
+            f"The C side is the MPI build under {mpi[0]} processes with "
+            f"{rel(args.c_mpi[1])}. The full-data fit runs on all of them and "
+            "each group of leave-one-out refits on its share: saCeSS "
+            f"({mpi[1]} evaluations per run, shared by its processes) on more "
+            "than two processes, the "
+            "sequential eSS with the same options on fewer.",
+            "",
+        ]
+    lines += [
         "Both sides run the full pipeline with their own stochastic "
         "optimiser; what is comparable are the distributions, not the "
         "seeds one by one.",
@@ -349,7 +382,7 @@ def main():
     )
     lines += t1 + t2
     lines += band_tables(mat_seeds, c_seeds, truth, times)
-    lines += timing_table(mat_seeds, c_seeds)
+    lines += timing_table(mat_seeds, c_seeds, mpi)
     report = args.report
     lines += maybe_plots(mat_seeds, c_seeds, os.path.splitext(report)[0])
 
