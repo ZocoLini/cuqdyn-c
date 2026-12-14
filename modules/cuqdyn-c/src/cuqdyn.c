@@ -18,6 +18,24 @@
 #include <mpi.h>
 #endif
 
+/// Stop every rank. exit() on one rank alone would leave rank 0 waiting for its
+/// refits; stdio is flushed first because MPI_Abort does not do it.
+static void cuqdyn_fatal(const int code)
+{
+    fflush(NULL);
+#ifdef MPI
+    int initialized = 0;
+    int finalized = 0;
+    MPI_Initialized(&initialized);
+    MPI_Finalized(&finalized);
+    if (initialized && !finalized)
+    {
+        MPI_Abort(MPI_COMM_WORLD, code);
+    }
+#endif
+    exit(code);
+}
+
 #ifdef MPI
 /// Size of part `part` when `total` is split into `parts` as evenly as possible, the first parts taking the remainder.
 static long share_size(const long total, const long parts, const long part)
@@ -238,6 +256,14 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 
         // Saving the ode solution data obtained with the predicted params
         TransposedStates predicted_obs_states = solve_ode(predicted_params, initial_condition, t0, scaled_times, NULL);
+        if (predicted_obs_states == NULL)
+        {
+            // Unlike a trial point inside the fit, a refit cannot be dropped:
+            // its row of the ensemble would be missing.
+            fprintf(stderr, "ERROR: could not integrate the ODE with the parameters refitted without time point %ld\n",
+                    i);
+            cuqdyn_fatal(1);
+        }
 
         for (int j = 0; j < n_obs; ++j)
         {

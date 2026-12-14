@@ -1,3 +1,4 @@
+#include <float.h>
 #include <functions.h>
 #include <math.h>
 #include <method_module/structure_paralleltestbed.h>
@@ -84,6 +85,10 @@ sunrealtype cuqdyn_residual_weight(const CostOptions *cost, const int observed_s
  * the data actually measures, weight the residuals, and sum their squares.
  * When every state is observed this reduces to the plain sum of squared
  * residuals, which is the original CUQDyn1 objective.
+ *
+ * A point the cost cannot be worked out for, because the integration failed or
+ * the residuals are not finite, costs DBL_MAX and so do all its residuals: the
+ * optimiser then discards it and carries on, instead of the run stopping.
  */
 void *obj_func(double *x, void *data)
 {
@@ -108,32 +113,26 @@ void *obj_func(double *x, void *data)
 
     const sunrealtype t0 = NV_Ith_S(texp, 0);
 
-    TransposedStates result = solve_ode(parameters, exptotal->initial_values, t0, texp, NULL);
-    if (result == NULL)
-    {
-        fprintf(stderr, "ERROR: the ODE solver failed inside the objective function\n");
-        exit(-1);
-    }
-
-    const long cols = SM_COLUMNS_D(result);
-    const long available = SM_ROWS_D(result);
-
     // Rows of yexp are the measured states; observed_idx says where each one
     // sits in the ODE solution.
     const long n_obs = SM_ROWS_D(exptotal->yexp);
-
-    if (SM_COLUMNS_D(exptotal->yexp) != cols)
-    {
-        fprintf(stderr, "ERROR: yexp has %ld time points but the ODE result has %ld\n", SM_COLUMNS_D(exptotal->yexp),
-                cols);
-        exit(-1);
-    }
+    const long cols = SM_COLUMNS_D(exptotal->yexp);
 
     double *J = malloc(sizeof(double));
     *J = 0.0;
     double *R = malloc(sizeof(double) * n_obs * cols);
 
-    for (long j = 0; j < n_obs; ++j)
+    TransposedStates result = solve_ode(parameters, exptotal->initial_values, t0, texp, NULL);
+    const long available = result != NULL ? SM_ROWS_D(result) : 0;
+
+    if (result != NULL && SM_COLUMNS_D(result) != cols)
+    {
+        fprintf(stderr, "ERROR: yexp has %ld time points but the ODE result has %ld\n", cols,
+                SM_COLUMNS_D(result));
+        exit(-1);
+    }
+
+    for (long j = 0; result != NULL && j < n_obs; ++j)
     {
         const long state = exptotal->observed_idx[j];
 
@@ -155,6 +154,15 @@ void *obj_func(double *x, void *data)
         }
     }
 
+    if (result == NULL || !isfinite(*J))
+    {
+        *J = DBL_MAX;
+        for (long k = 0; k < n_obs * cols; ++k)
+        {
+            R[k] = DBL_MAX;
+        }
+    }
+
     res->size_j = 1;
     res->J = J;
     res->value = *J;
@@ -166,7 +174,10 @@ void *obj_func(double *x, void *data)
 
     N_VDestroy(parameters);
     N_VDestroy(texp);
-    SUNMatDestroy(result);
+    if (result != NULL)
+    {
+        SUNMatDestroy(result);
+    }
 
     return res;
 }
