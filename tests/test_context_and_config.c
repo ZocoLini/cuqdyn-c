@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <float.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -147,6 +148,8 @@ int main()
     assert(sacess->method == SACESS_METHOD_ESS_SEQ);
     assert(sacess->dim == config->ode_expr.p_count);
     assert(sacess->n_init_solutions >= 1);
+    // No vtr in the file: sacess never stops on the cost value.
+    assert(sacess->vtr == -DBL_MAX);
     assert(get_sacess_conf(NULL) == NULL);
 
     destroy_cuqdyn_context(context);

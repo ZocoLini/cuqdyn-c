@@ -190,6 +190,11 @@ fn minus_one_f64() -> f64 {
     -1.0
 }
 
+/// No value to reach: the lowest finite f64, -DBL_MAX on the C side.
+fn no_vtr() -> f64 {
+    f64::MIN
+}
+
 // --- Model and UQ settings -------------------------------------------------------
 
 /// Residual error model. Mirrors cuqdyn_weight_residuals.m.
@@ -354,8 +359,12 @@ pub struct StoppingCriteria {
     #[get = "pub"]
     #[serde(default = "minus_one_f64")]
     pub(crate) maxtime: f64,
+    /// Stop once the cost reaches this value. It is an absolute threshold on
+    /// the cost, so no value is safe when the cost can be negative (a negative
+    /// log-likelihood, say). Absent, it is never reached, as in MEIGO without
+    /// problem.vtr; -1.7976931348623157e308 writes that out.
     #[get = "pub"]
-    #[serde(default = "minus_one_f64")]
+    #[serde(default = "no_vtr")]
     pub(crate) vtr: f64,
 }
 
@@ -962,7 +971,7 @@ impl CuqdynConfigRs {
                 stopping_criteria: StoppingCriteria {
                     maxevaluation: 1000.0,
                     maxtime: -1.0,
-                    vtr: -1.0,
+                    vtr: f64::MIN,
                 },
             },
             method: Method {
@@ -1112,7 +1121,7 @@ mod tests {
       "bounds": { "lb": [0.1, 0.004, 0.004, 0.1], "ub": [1.0, 0.04, 0.04, 1.0] },
       "opt_solver": {
         "run": { "log_scale": 1, "output": 0, "verbose": 1, "local_search": 1,
-                 "stopping_criteria": { "maxevaluation": 2000, "maxtime": 1e10, "vtr": 0 } },
+                 "stopping_criteria": { "maxevaluation": 2000, "maxtime": 1e10 } },
         "method": { "name": "eSS_seq",
                     "local_options": { "solver": "dhc", "tol": 2, "evalmax": 400,
                                        "iterprint": 0, "n1": 1, "n2": 10, "balance": 0.25 } },
@@ -1668,7 +1677,6 @@ mod tests {
             doc = edit(doc, &format!("opt_solver.run.{}", k), None);
         }
         doc = edit(doc, "opt_solver.run.stopping_criteria.maxtime", None);
-        doc = edit(doc, "opt_solver.run.stopping_criteria.vtr", None);
         let conf = load(&doc).unwrap();
         let run = conf.opt_solver().run();
         assert_eq!(
@@ -1681,7 +1689,21 @@ mod tests {
             (1, 0, 0, 1)
         );
         assert_eq!(*run.stopping_criteria().maxtime(), -1.0);
-        assert_eq!(*run.stopping_criteria().vtr(), -1.0);
+        assert_eq!(*run.stopping_criteria().vtr(), f64::MIN);
+    }
+
+    #[test]
+    fn vtr_values() {
+        let s = "opt_solver.run.stopping_criteria.vtr";
+        let conf = load(&edit(base(), s, Some(json!(-5.0)))).unwrap();
+        assert_eq!(*conf.opt_solver().run().stopping_criteria().vtr(), -5.0);
+        // The literal for -DBL_MAX reads back bit for bit.
+        let sc: StoppingCriteria =
+            parse_str("t", r#"{ "maxevaluation": 1, "vtr": -1.7976931348623157e308 }"#).unwrap();
+        assert_eq!(sc.vtr().to_bits(), f64::MIN.to_bits());
+        let e = parse_str::<StoppingCriteria>("t", r#"{ "maxevaluation": 1, "vtr": -1.8e308 }"#)
+            .unwrap_err();
+        assert!(e.to_string().contains("vtr"), "{}", e);
     }
 
     #[test]

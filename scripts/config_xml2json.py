@@ -446,10 +446,13 @@ def convert_sacess(path, raw, p_count):
         stop_items.append(
             ("maxtime", json_number(mt, "opt_solver.run.stopping_criteria.maxtime"))
         )
+    # The XML reader required <vtr>; the JSON one does without it and then never
+    # stops on it, so leave it out rather than guess.
     vtr = child_text(stc, "vtr", sp)
-    if vtr is None:
-        fail(sp + "/vtr", "missing (sacess exits without it)")
-    stop_items.append(("vtr", json_number(vtr, "opt_solver.run.stopping_criteria.vtr")))
+    if vtr is not None:
+        stop_items.append(
+            ("vtr", json_number(vtr, "opt_solver.run.stopping_criteria.vtr"))
+        )
     run_items.append(("stopping_criteria", stop_items))
 
     # method
