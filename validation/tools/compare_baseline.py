@@ -254,7 +254,7 @@ def timing_table(mat_seeds, c_seeds, mpi=None):
         lines.append(
             f"**C is {med_m / med_c:.1f}x faster** per seed, comparing medians. "
             f"The C side ran on {mpi[0]} processes with the budget of its "
-            f"sacess-mpi.json ({mpi[1]} evaluations per eSS run), so this is "
+            f"sacess_cuqdyn.json ({mpi[1]} evaluations per eSS run), so this is "
             "time to a result, not the cost of the same work."
         )
         lines.append("")
@@ -329,7 +329,7 @@ def main():
         "--c-mpi",
         nargs=2,
         metavar=("NP", "SACESS_JSON"),
-        help="the C side was the MPI build under NP processes, with this solver",
+        help="the C side was the MPI build under NP processes, with this configuration",
     )
     args = ap.parse_args()
 

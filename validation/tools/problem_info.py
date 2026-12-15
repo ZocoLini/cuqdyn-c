@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Describe the C side of a problem as plain "key value..." lines.
 
-    problem_info.py <cuqdyn.json> <data.txt> [name]
-    problem_info.py --set-budget N <cuqdyn.json> <copy.json>
+    problem_info.py <ess_cuqdyn.json> <data.txt> [name]
+    problem_info.py --set-budget N <ess_cuqdyn.json> <copy.json>
 
 The two files are the ones the CLI takes (-c, -d). The output is the single
 hand-over between the two sides of the validation: run_validation.sh writes it
@@ -71,14 +71,20 @@ def main(argv):
     config_file, data_file = argv[1:3]
 
     conf = read_config(config_file)
+    problem = conf["problem"]
+    options = conf.get("cuqdyn-c_options", {})
     solver = conf["opt_solver"]
     data = read_data(data_file)
 
-    n_states = int(conf["ode_expr"]["y_count"])
-    n_params = int(conf["ode_expr"]["p_count"])
-    if len(data[0]) != n_states + 1:
+    # One equation per state, one bound per parameter. A single string may also
+    # be the name of a compiled model, whose size only cuqdyn-rs knows; the CLI
+    # checks the data file against it.
+    n_states = len(data[0]) - 1
+    n_params = len(problem["bounds"]["lb"])
+    equations = problem["ode_expr"]
+    if len(equations) > 1 and len(equations) != n_states:
         sys.exit(
-            f"{data_file}: {len(data[0]) - 1} state columns, {config_file} declares {n_states}"
+            f"{data_file}: {n_states} state columns, {config_file} has {len(equations)} equations"
         )
 
     # A state is observed iff its column is finite for every t > 0 (README,
@@ -103,29 +109,30 @@ def main(argv):
     out.append("y0 " + fmt(data[0][1:]))
     out.append("observed_idx " + " ".join(str(j) for j in observed))  # 1-based
 
-    cost = conf.get("cost", {})
-    out.append("alp " + repr(float(conf.get("alp", DEFAULT_ALP))))
-    out.append("rtol " + repr(float(conf["tolerances"]["rtol"])))
-    out.append("atol " + fmt(conf["tolerances"]["atol"]))
+    cost = options.get("cost", {})
+    out.append("alp " + repr(float(options.get("alp", DEFAULT_ALP))))
+    out.append("rtol " + repr(float(problem["cvodes_tolerances"]["rtol"])))
+    out.append("atol " + fmt(problem["cvodes_tolerances"]["atol"]))
     out.append("residual_model " + cost.get("residual_model", DEFAULT_RESIDUAL_MODEL))
     if cost.get("sigma") is not None:
         out.append("sigma " + fmt(cost["sigma"]))
 
     run = solver["run"]
-    local = solver["method"].get("local_options", {})
+    # No local_options, no local search.
+    local = solver["method"].get("local_options", {"solver": "none", "tol": "none"})
     out.append("maxeval " + str(int(float(run["stopping_criteria"]["maxevaluation"]))))
     out.append("log_scale " + str(run.get("log_scale", DEFAULT_LOG_SCALE)))
     out.append("local_solver " + str(local.get("solver", "default")))
     out.append("local_tol " + str(local.get("tol", "default")))
-    points = solver.get("init_solutions") or [None]
+    points = problem.get("init_solutions") or [None]
     for key, values, where in (
-        ("lb", conf["bounds"]["lb"], "bounds.lb"),
-        ("ub", conf["bounds"]["ub"], "bounds.ub"),
-        ("x0", points[0], "opt_solver.init_solutions[0]"),
+        ("lb", problem["bounds"]["lb"], "problem.bounds.lb"),
+        ("ub", problem["bounds"]["ub"], "problem.bounds.ub"),
+        ("x0", points[0], "problem.init_solutions[0]"),
     ):
         if values is None or len(values) != n_params:
             count = 0 if values is None else len(values)
-            sys.exit(f"{config_file}: {where} has {count} values, p_count is {n_params}")
+            sys.exit(f"{config_file}: {where} has {count} values, not {n_params}")
         out.append(f"{key} " + fmt(values))
 
     print("\n".join(out))

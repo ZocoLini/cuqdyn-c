@@ -5,7 +5,7 @@ function pb = layer5_problem(settings_file)
 % layer 5 changes in the reference set-up:
 %   - every integration goes through CVODES (cvodes_solver), like the C port;
 %   - MEIGO's local solver is dhc, the gradient-free solver of the sacess
-%     configs (tol 2 = threshold 1e-8, as in cuqdyn.json). lsqnonlin, the reference
+%     configs (tol 2 = threshold 1e-8, as in ess_cuqdyn.json). lsqnonlin, the reference
 %     setting, works on the residual vector with finite-difference Jacobians, so
 %     a 1e-10 disagreement between the two CVODES costs becomes a slow drift of
 %     theta that no eSS decision ever took; dhc only compares costs, so the two

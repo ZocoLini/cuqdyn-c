@@ -244,13 +244,14 @@ different machines: copy `results/layer6/<name>/` across and run the report.
 
 **Layer 6 under MPI.** `--np=N` makes the C side the parallel run of #23: the
 MPI build (`build --np=N`, into `build/release-mpi`) under `mpirun -n N`
-(`--mpirun="..."` for another launcher), with the example's `sacess-mpi.json`
+(`--mpirun="..."` for another launcher), with the example's `sacess_cuqdyn.json`
 at the same budget as the serial side. `cuqdyn.c` decides what N buys: the
 full-data fit runs on all N processes, the m-1 leave-one-out refits are shared
 among min(m-1, N) groups, and a group of more than two processes runs saCeSS,
 a smaller one the sequential eSS with the same options. So N <= 2 is the serial
-computation (the example's `sacess-mpi.json` differs from its `cuqdyn.json` only
-in the method, the cooperation options and the budget), 2 < N <= m-1 shares the
+computation (the example's `sacess_cuqdyn.json` differs from its
+`ess_cuqdyn.json` only in the global solver, the `parallelization` block and the
+budget), 2 < N <= m-1 shares the
 refits out one process each (saCeSS only on the full fit), and N >= 3(m-1) puts
 saCeSS in every refit. The seeds go to `c-np<N>/` and the report to
 `report-np<N>.md`, against the same MATLAB seeds as the serial run; `--side=c`
@@ -279,11 +280,11 @@ validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=lv2 
 Both layers take their budget from the `PRESETS` table of `run_validation.sh`,
 the budget of the MATLAB runs the references were frozen with (20000
 evaluations for lv2, sir and nfkb, 10000 for ap), and hand the same number to
-MEIGO. The examples carry the smaller budget of the MATLAB example scripts for
-lv2 and sir, so the harness runs a copy of `cuqdyn.json` with
+MEIGO. An example may carry another one (sir has the 1000 of the MATLAB example
+script), so the harness runs a copy of `ess_cuqdyn.json` with
 `opt_solver.run.stopping_criteria.maxevaluation` replaced, written next to the
 results. `--budget=N` overrides it on both sides at once; a problem given with
-`--c_problem` keeps the budget of its own `cuqdyn.json`.
+`--c_problem` keeps the budget of its own `ess_cuqdyn.json`.
 
 ## Where results go
 
@@ -300,9 +301,9 @@ Nothing a run writes is versioned. Everything lands under `--output_dir`
 | | `layer5/<name>/matlab/` | the layer-4 artefact set, `params_median.txt`, the same traces, `run.log` |
 | `layer 6` | `layer6/<name>/report.md` (+ PNGs with matplotlib) | distributions side by side |
 | | `layer6/<name>/c/seed_<k>/`, `matlab/seed_<k>/` | one full run per seed, with `timing.txt` |
-| `layer 6 --np=N` | `layer6/<name>/report-np<N>.md`, `c-np<N>/seed_<k>/` | the same, for the MPI run; `c-np<N>/` also keeps the `sacess-mpi.json` it ran with and its `run_info.txt` |
+| `layer 6 --np=N` | `layer6/<name>/report-np<N>.md`, `c-np<N>/seed_<k>/` | the same, for the MPI run; `c-np<N>/` also keeps the `sacess_cuqdyn.json` it ran with and its `run_info.txt` |
 | any `layer` | `<layer>/<name>/settings.txt` | the exact problem and run settings both sides used |
-| | `<layer>/<name>/cuqdyn.json` | the configuration the C side ran with when a budget applies (preset or `--budget`): the example's, with that budget |
+| | `<layer>/<name>/ess_cuqdyn.json` | the configuration the C side ran with when a budget applies (preset or `--budget`): the example's, with that budget |
 | `--sbatch` | `slurm/layer<N>_<name>_<job>.log` | the job logs |
 | `report` | `REPORT.md` | the summary lines of every report found |
 | `references` | **the repository**: `references/golden.txt`, `references/<name>.txt` | the versioned references; under `references/<name>/`: `settings.txt`, `check_problem.log` (do both sides define the same problem?) and the MATLAB logs |
@@ -315,7 +316,7 @@ which maps `--problem=lv2|ap|sir|nfkb` to the two directories.
 
 | Side | What | Option |
 |---|---|---|
-| C | the two files the serial CLI takes, the layout of `example-files/<x>/`: `cuqdyn.json` (model, UQ and eSS settings) and `data.txt` | `--c_problem=DIR`, relative to `--c_repo` |
+| C | the two files the serial CLI takes, the layout of `example-files/<x>/`: `ess_cuqdyn.json` (model, UQ and eSS settings) and `data.txt`; for `--np`, also `sacess_cuqdyn.json` | `--c_problem=DIR`, relative to `--c_repo` |
 | MATLAB | a CUQDyn1_Plus problem directory: `define_problem_<X>.m`, `prob_mod_dynamics_<X>.m`, `prob_mod_cost_<X>.m` and its data folder (`EXAMPLES/problem_definition_template.m`) | `--matlab_problem=DIR`, relative to `--matlab_repo`, plus `--matlab_problem_name=X` if the directory holds several definitions |
 | both | a short name for the references and the outputs | `--name=NAME` (default: the basename of the C directory) |
 
@@ -330,13 +331,13 @@ always optimise the same problem with the same number of evaluations.
    before freezing anything, and the layer-5 smoke run below exercises it too:
    `matlab/check_problem.m` compares what is defined twice — number of states
    and parameters, time grid, initial condition, observed states, bounds,
-   initial point and residual model. A mismatch is an error: fix `cuqdyn.json`
+   initial point and residual model. A mismatch is an error: fix `ess_cuqdyn.json`
    or the definition. What is only a run setting comes from the C files and is handed
    to MATLAB, so the two sides cannot drift: α, the integration tolerances, the
    eSS budget, and a known σ (MATLAB derives σ from the reference trajectory by
    a convention the example runners do not all share — `define_problem_SIR.m`
    averages over all times, `run_SIR_CUQDyn1Plus.m` over t > 0 — so the check
-   only warns when the derivation and `cuqdyn.json` differ).
+   only warns when the derivation and `ess_cuqdyn.json` differ).
 
 1. **Smoke-test the end-to-end layers**: the same options with
    `layer 5 --budget=300`, then `layer 6 --seeds=2 --budget=300`. They need no
@@ -429,14 +430,15 @@ Diagnosis:
 - `conformal q_low/q_up` fails → `conformal_bands.c` or `matlab.c:quantile`.
   The cleanest possible signal: identical inputs.
 - `trajectory` fails but the sensitivities do not → integrator configuration
-  (compare `tolerances` in `cuqdyn.json` with `opts.ode`) or the ODE itself (parameter order — see
+  (compare `problem.cvodes_tolerances` in `ess_cuqdyn.json` with `opts.ode`) or the ODE itself (parameter order — see
   the warning below).
 - `sens dtheta_k` fails for some k → CVODES sensitivity precision on those
   parameters; if they are the tiny-scale ones, look at `pbar`.
 - only `cov_p` / `std_y` / `delta` fail with layer 2 green → the difference is
   amplified in the FIM: read the `rank` and `condition number` the harness
   prints before suspecting the code.
-- `sigma config vs MATLAB` fails → `cost.sigma` in `cuqdyn.json` does not match
+- `sigma config vs MATLAB` fails → `cuqdyn-c_options.cost.sigma` in
+  `ess_cuqdyn.json` does not match
   what MATLAB derives; everything else fails in cascade. Fix the configuration.
 - layer 5 reports a cost mismatch before any flip → compare the two `evals_<k>.txt`
   at that row: the θ is the same, so the difference is in what C fed to
@@ -453,7 +455,7 @@ Every run is one `run_validation.sh` command line, and it leaves next to its
 results what is needed to launch it again: `run_info.txt` (the command line,
 the commit, the MATLAB executable, host, date, seeds), `settings.txt` (the
 problem and the run settings exactly as both sides used them) and, when a
-budget applies, the `cuqdyn.json` the C side ran with.
+budget applies, the `ess_cuqdyn.json` the C side ran with.
 
 What was measured on drago (MATLAB R2024b, 2026-09-21):
 
@@ -512,7 +514,7 @@ How it is obtained:
   both sides, with `dhc` (see above).
 - **The weak-direction reliability diagnostic** (`local_reliability()` in
   `cuqdyn_fim_covariance.m`, Algorithm 4 step 8 of the paper) is not ported:
-  `fim.weak_fraction_threshold` is parsed from the configuration but never read.
+  `cuqdyn-c_options.fim.weak_fraction_threshold` is parsed from the configuration but never read.
   `test_golden.c` prints `NOT IMPLEMENTED IN C` where it would apply.
 - **The parametric bootstrap** (`bootstrap_trajectory_uq.m`, paper section
   2.7): an optional post-fit workflow, not ported.

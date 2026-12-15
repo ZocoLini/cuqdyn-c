@@ -11,7 +11,7 @@
  * comparison fully deterministic while covering exactly the region a real
  * search visits (bounds, stiff corners, wild intermediate points included).
  *
- *   ./test_cost_replay <references/<model>.txt> <cuqdyn.json> <data_file> [rel_tol]
+ *   ./test_cost_replay <references/<model>.txt> <ess_cuqdyn.json> <data_file> [rel_tol]
  *
  * The recorded search is the [evals] section of the model's reference file
  * ("n_evals n_params", then one row "theta_1 ... theta_p J" per evaluation).
@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
 {
     if (argc < 4)
     {
-        fprintf(stderr, "Usage: %s <reference.txt> <cuqdyn.json> <data_file> [rel_tol]\n", argv[0]);
+        fprintf(stderr, "Usage: %s <reference.txt> <ess_cuqdyn.json> <data_file> [rel_tol]\n", argv[0]);
         return 2;
     }
     double rel_tol = 1e-3;
@@ -78,7 +78,7 @@ int main(int argc, char *argv[])
     long n_evals, n_params;
     if (!read_long(f, &n_evals) || !read_long(f, &n_params) || n_evals < 0 || n_params != conf->ode_expr.p_count)
     {
-        fprintf(stderr, "ERROR: bad [evals] header in %s (or p_count mismatch)\n", argv[1]);
+        fprintf(stderr, "ERROR: bad [evals] header in %s (or parameter count mismatch)\n", argv[1]);
         fclose(f);
         return 2;
     }

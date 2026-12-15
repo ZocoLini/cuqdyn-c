@@ -194,7 +194,7 @@ N_Vector execute_ess_solver(const struct SacessConf *sacess_conf, const char *ou
     const long n_params = conf->ode_expr.p_count;
     if (n_params < 1)
     {
-        die("p_count must be positive, got %ld", n_params);
+        die("the number of parameters must be positive, got %ld", n_params);
     }
     if (conf->time_scaling != 1.0)
     {

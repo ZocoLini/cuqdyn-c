@@ -45,26 +45,26 @@ target_compile_options(test_baseline PRIVATE -O0 -g -UNDEBUG)
 add_test(
     NAME layer2_4_lv2
     COMMAND
-        test_baseline ${VALIDATION_DIR} lv2 ${EXAMPLES}/lotka-volterra-partobs/cuqdyn.json
+        test_baseline ${VALIDATION_DIR} lv2 ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json
         ${EXAMPLES}/lotka-volterra-partobs/data.txt
 )
 add_test(
     NAME layer2_4_sir
     COMMAND
-        test_baseline ${VALIDATION_DIR} sir ${EXAMPLES}/sir-partobs/cuqdyn.json
+        test_baseline ${VALIDATION_DIR} sir ${EXAMPLES}/sir-partobs/ess_cuqdyn.json
         ${EXAMPLES}/sir-partobs/data.txt
 )
 add_test(
     NAME layer2_4_nfkb
     COMMAND
-        test_baseline ${VALIDATION_DIR} nfkb ${EXAMPLES}/nfkb-partobs/cuqdyn.json
+        test_baseline ${VALIDATION_DIR} nfkb ${EXAMPLES}/nfkb-partobs/ess_cuqdyn.json
         ${EXAMPLES}/nfkb-partobs/data.txt
 )
 add_test(
     NAME layer2_4_ap
     COMMAND
         test_baseline ${VALIDATION_DIR} ap
-        ${EXAMPLES}/alpha-pinene-partobs/cuqdyn.json
+        ${EXAMPLES}/alpha-pinene-partobs/ess_cuqdyn.json
         ${EXAMPLES}/alpha-pinene-partobs/data.txt
 )
 
@@ -78,7 +78,7 @@ add_test(
     NAME layer3_lv2
     COMMAND
         test_cost_replay ${VALIDATION_DIR}/references/lv2.txt
-        ${EXAMPLES}/lotka-volterra-partobs/cuqdyn.json ${EXAMPLES}/lotka-volterra-partobs/data.txt
+        ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json ${EXAMPLES}/lotka-volterra-partobs/data.txt
 )
 
 set_tests_properties(
@@ -121,7 +121,7 @@ add_test(
     NAME layer5_loopback_lv2
     COMMAND
         bash ${VALIDATION_DIR}/c/loopback_check.sh $<TARGET_FILE:pipeline_meigo>
-        ${EXAMPLES}/lotka-volterra-partobs/cuqdyn.json
+        ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json
         ${EXAMPLES}/lotka-volterra-partobs/data.txt
         ${CMAKE_CURRENT_BINARY_DIR}/loopback_lv2 "0.5 0.02 0.02 0.5"
 )

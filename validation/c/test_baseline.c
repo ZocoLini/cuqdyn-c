@@ -15,7 +15,7 @@
  * The harness only calls functions the cuqdyn-c library already exports;
  * the library itself is untouched.
  *
- *   ./test_baseline <validation_dir> <model> <cuqdyn.json> <data_file>
+ *   ./test_baseline <validation_dir> <model> <ess_cuqdyn.json> <data_file>
  *
  * It reads references/<model>.txt (the problem context, the layer-2 sections
  * and the layer-4 sections, see refio.h) and the tolerances of the model in
@@ -539,7 +539,7 @@ int main(int argc, char *argv[])
 {
     if (argc < 5)
     {
-        fprintf(stderr, "Usage: %s <validation_dir> <model> <cuqdyn.json> <data_file>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <validation_dir> <model> <ess_cuqdyn.json> <data_file>\n", argv[0]);
         return 2;
     }
     const char *root = argv[1];

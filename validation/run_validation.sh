@@ -15,7 +15,8 @@
 #
 # The problem, as the directory that defines it on each side
 #   --problem=lv2|ap|sir|nfkb|all   the presets (default: all); see PRESETS below
-#   --c_problem=DIR      the C side: cuqdyn.json and data.txt, the layout of
+#   --c_problem=DIR      the C side: ess_cuqdyn.json and data.txt (and
+#                        sacess_cuqdyn.json for --np), the layout of
 #                        example-files/<x>/ (relative to --c_repo)
 #   --matlab_problem=DIR the MATLAB side: define_problem_<X>.m, prob_mod_*.m and
 #                        its data folder (relative to --matlab_repo)
@@ -43,7 +44,7 @@
 #   --seed_list="3 4"    layer 6: exactly these seeds
 #   --side=c|matlab|report|all   layer 6: one half only (default all)
 #   --np=N               layer 6: the C side is the MPI build under N processes
-#                        with the example's sacess-mpi.json at the same budget,
+#                        with the example's sacess_cuqdyn.json at the same budget,
 #                        the parallel run of #23; its seeds go to c-np<N>/ and
 #                        the comparison to report-np<N>.md, next to the serial
 #                        ones. The MATLAB side does not change, so --side=c
@@ -79,8 +80,8 @@ VALIDATION="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The four problems of the CUQDyn1_Plus preprint: name, the C side relative to
 # --c_repo, the MATLAB side relative to --matlab_repo, and the eSS budget of the
 # MATLAB runs the references were frozen with (the [meta] maxeval of
-# references/<name>.txt). The examples carry the budget of the MATLAB example
-# scripts, smaller for lv2 and sir, so each preset sets its own.
+# references/<name>.txt). An example may carry another one (sir has the 1000 of
+# the MATLAB example script), so each preset sets its own.
 PRESETS='
 lv2   example-files/lotka-volterra-partobs  EXAMPLES/LV    20000
 ap    example-files/alpha-pinene-partobs    EXAMPLES/AP    10000
@@ -296,10 +297,10 @@ select_problem() {
   fi
   [ -d "$c_dir" ] || die "$name: C problem directory not found: $c_dir"
   P_NAME="$name"
-  P_CUQDYN="$c_dir/cuqdyn.json"
+  P_CUQDYN="$c_dir/ess_cuqdyn.json"
   P_DATA="$c_dir/data.txt"
-  # The solver of an MPI run (#23): only read with --np.
-  P_SACESS="$c_dir/sacess-mpi.json"
+  # The configuration of an MPI run (#23): only read with --np.
+  P_SACESS="$c_dir/sacess_cuqdyn.json"
   # --budget wins over the preset's; with neither, the configuration's stands.
   P_BUDGET="${BUDGET:-$budget}"
   P_MATLAB=""
@@ -326,15 +327,16 @@ check_c_files() {
 # sees half a file. Failures are fatal by hand, because the layer functions run
 # where "set -e" is off (run_layer || status=1).
 write_settings() {
-  local dir="$1" tmp
+  local dir="$1" tmp copy
   mkdir -p "$dir"
   check_c_files
   tmp="$dir/.tmp.${SLURM_JOB_ID:-0}.$$.${SLURM_ARRAY_TASK_ID:-0}"
   if [ -n "$P_BUDGET" ]; then
     "$PYTHON" "$VALIDATION/tools/problem_info.py" --set-budget "$P_BUDGET" "$P_CUQDYN" "$tmp.json" ||
       die "$P_NAME: cannot set the budget in $P_CUQDYN"
-    mv "$tmp.json" "$dir/cuqdyn.json"
-    P_CUQDYN="$dir/cuqdyn.json"
+    copy="$dir/$(basename "$P_CUQDYN")"
+    mv "$tmp.json" "$copy"
+    P_CUQDYN="$copy"
   fi
   "$PYTHON" "$VALIDATION/tools/problem_info.py" "$P_CUQDYN" "$P_DATA" "$P_NAME" \
     >"$tmp.txt" || die "$P_NAME: cannot read the C side of the problem"
@@ -501,6 +503,18 @@ cmd_layer6() {
   fi
   mkdir -p "$c_out" "$out/matlab"
   if [ -n "$NP" ]; then
+    # An MPI run takes sacess_cuqdyn.json, a whole configuration, instead of
+    # ess_cuqdyn.json. It gets the budget the serial side runs with, so every
+    # eSS run is given the same number of evaluations on both sides. Under
+    # saCeSS that number is shared by the processes of the run (see README.md).
+    check_c_files
+    [ -f "$P_SACESS" ] || die "$P_NAME: --np needs $P_SACESS, the configuration of an MPI run"
+    if [ -z "$P_BUDGET" ]; then
+      P_BUDGET="$("$PYTHON" "$VALIDATION/tools/problem_info.py" "$P_CUQDYN" "$P_DATA" |
+        awk '$1 == "maxeval" {print $2}')"
+      [ -n "$P_BUDGET" ] || die "$P_NAME: cannot read the budget of $P_CUQDYN"
+    fi
+    P_CUQDYN="$P_SACESS"
     # A parallel run writes its settings beside its seeds and never rewrites
     # the ones the MATLAB seeds in $out were run with: it has to match them.
     write_settings "$c_out"
@@ -519,20 +533,6 @@ cmd_layer6() {
     write_run_info "$out"
   fi
 
-  if [ -n "$NP" ] && { [ "$SIDE" = all ] || [ "$SIDE" = c ]; }; then
-    [ -f "$P_SACESS" ] || die "$P_NAME: --np needs $P_SACESS, the solver of an MPI run"
-    # The solver an MPI run takes with -s, kept with the seeds. It gets the
-    # budget the serial side runs with (settings.txt), so every eSS run is
-    # given the same number of evaluations on both sides. Under saCeSS that
-    # number is shared by the processes of the run (see README.md).
-    local budget
-    budget="$(awk '$1 == "maxeval" {print $2}' "$c_out/settings.txt")"
-    [ -n "$budget" ] || die "$P_NAME: no maxeval in $c_out/settings.txt"
-    "$PYTHON" "$VALIDATION/tools/problem_info.py" --set-budget "$budget" "$P_SACESS" \
-      "$c_out/.sacess.${SLURM_JOB_ID:-0}.$$.json" || die "$P_NAME: cannot set the budget in $P_SACESS"
-    mv "$c_out/.sacess.${SLURM_JOB_ID:-0}.$$.json" "$c_out/sacess-mpi.json"
-  fi
-
   if [ "$SIDE" = all ] || [ "$SIDE" = c ]; then
     need_binary "$CLI"
     for seed in $seeds; do
@@ -546,8 +546,8 @@ cmd_layer6() {
       # as on results. gen_baseline.m writes the same file on its side.
       start=$(date +%s.%N)
       if [ -n "$NP" ]; then
-        SACESS_SEED="$seed" "${launch[@]}" "$CLI" solve -c "$P_CUQDYN" -s "$c_out/sacess-mpi.json" \
-          -d "$P_DATA" -o "$c_out/seed_$seed/" >"$c_out/seed_$seed/run.log" 2>&1 ||
+        SACESS_SEED="$seed" "${launch[@]}" "$CLI" solve -c "$P_CUQDYN" -d "$P_DATA" \
+          -o "$c_out/seed_$seed/" >"$c_out/seed_$seed/run.log" 2>&1 ||
           die "C seed $seed failed - see $c_out/seed_$seed/run.log"
       else
         SACESS_SEED="$seed" "$CLI" solve -c "$P_CUQDYN" -d "$P_DATA" \
@@ -570,7 +570,7 @@ cmd_layer6() {
   fi
 
   if [ "$SIDE" = all ] || [ "$SIDE" = report ]; then
-    [ -z "$NP" ] || note=(--c-mpi "$NP" "$c_out/sacess-mpi.json")
+    [ -z "$NP" ] || note=(--c-mpi "$NP" "$P_CUQDYN")
     "$PYTHON" "$VALIDATION/tools/compare_baseline.py" "$P_NAME" --c-dir "$c_out" \
       --matlab-dir "$out/matlab" --report "$report" ${note[@]+"${note[@]}"}
   fi

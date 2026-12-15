@@ -3,7 +3,7 @@
 # a loopback that returns a fixed theta. Checks that the run completes and the
 # results file carries one parameter per model parameter.
 #
-#   loopback_check.sh <pipeline_meigo> <cuqdyn.json> <data> <out_dir> "<theta>"
+#   loopback_check.sh <pipeline_meigo> <ess_cuqdyn.json> <data> <out_dir> "<theta>"
 
 set -euo pipefail
 

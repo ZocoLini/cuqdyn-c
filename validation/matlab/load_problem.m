@@ -5,7 +5,7 @@ function pb = load_problem(settings_file, varargin)
 %   pb = load_problem(settings_file, 'Solver', 'cvodes', 'LocalSolver', 'dhc')
 %
 % settings_file is the hand-over run_validation.sh writes for every run: what
-% tools/problem_info.py extracts from the C side of the problem (cuqdyn.json,
+% tools/problem_info.py extracts from the C side of the problem (ess_cuqdyn.json,
 % data file) plus where the MATLAB side lives:
 %
 %   matlab_problem       a CUQDyn1_Plus problem directory: define_problem_<X>.m
