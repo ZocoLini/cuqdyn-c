@@ -1,23 +1,21 @@
 {
   "name": "sacess-no-parallelization",
   "description": "the solver of logistic/sacess_cuqdyn.json without its parallelization block",
-  "bounds": {
-    "lb": [0, 0],
-    "ub": [1, 200]
-  },
   "opt_solver": {
     "run": {
       "log_scale": 1,
       "output": 0,
       "verbose": 1,
-      "local_search": 1,
       "stopping_criteria": {
         "maxevaluation": 15000,
         "maxtime": 1e10
       }
     },
     "method": {
-      "name": "SaCeSS",
+      "global_search": {
+        "solver": "SaCeSS",
+        "dim_pop": "auto"
+      },
       "local_options": {
         "solver": "dhc",
         "tol": 2,
@@ -27,9 +25,6 @@
         "n2": 10,
         "balance": 0.25
       }
-    },
-    "init_solutions": [
-      [0.5, 150]
-    ]
+    }
   }
 }

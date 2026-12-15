@@ -1,7 +1,9 @@
 //! The JSON configuration format: structs, parsing and validation.
 //!
-//! One file holds the model, the UQ settings and the optimiser settings. A
-//! second, solver-only file (`-s`) may replace `bounds` and `opt_solver`.
+//! One file holds three blocks: `problem` (the model), `cuqdyn-c_options` (the
+//! UQ settings) and `opt_solver` (the optimiser). A second file (`-s`) may
+//! replace `opt_solver`. The number of states and of parameters is not written
+//! anywhere: it comes from `ode_expr` and from `bounds`.
 //! Unknown keys are errors, an explicit `null` is an error, and every error
 //! names the file and the key path.
 
@@ -125,6 +127,80 @@ fn de_integral_f64<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
         )));
     }
     Ok(v as f64)
+}
+
+/// A number or the string "auto".
+struct AutoIntVisitor;
+
+impl de::Visitor<'_> for AutoIntVisitor {
+    type Value = Option<i128>;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("an integral number or \"auto\"")
+    }
+
+    fn visit_i64<E: de::Error>(self, v: i64) -> Result<Self::Value, E> {
+        IntegralVisitor.visit_i64(v).map(Some)
+    }
+
+    fn visit_u64<E: de::Error>(self, v: u64) -> Result<Self::Value, E> {
+        IntegralVisitor.visit_u64(v).map(Some)
+    }
+
+    fn visit_f64<E: de::Error>(self, v: f64) -> Result<Self::Value, E> {
+        IntegralVisitor.visit_f64(v).map(Some)
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+        match v {
+            "auto" => Ok(None),
+            _ => Err(E::invalid_value(de::Unexpected::Str(v), &self)),
+        }
+    }
+}
+
+/// A C `int` as `de_int`, or "auto", read as None.
+fn auto_int<'de, D: Deserializer<'de>>(d: D) -> Result<Option<c_int>, D::Error> {
+    d.deserialize_any(AutoIntVisitor)?
+        .map(|v| {
+            c_int::try_from(v)
+                .map_err(|_| de::Error::custom(format!("{} does not fit in a C int", v)))
+        })
+        .transpose()
+}
+
+struct AutoF64Visitor;
+
+impl de::Visitor<'_> for AutoF64Visitor {
+    type Value = Option<f64>;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a number or \"auto\"")
+    }
+
+    fn visit_i64<E: de::Error>(self, v: i64) -> Result<Self::Value, E> {
+        Ok(Some(v as f64))
+    }
+
+    fn visit_u64<E: de::Error>(self, v: u64) -> Result<Self::Value, E> {
+        Ok(Some(v as f64))
+    }
+
+    fn visit_f64<E: de::Error>(self, v: f64) -> Result<Self::Value, E> {
+        Ok(Some(v))
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+        match v {
+            "auto" => Ok(None),
+            _ => Err(E::invalid_value(de::Unexpected::Str(v), &self)),
+        }
+    }
+}
+
+/// A double, or "auto", read as None.
+fn auto_f64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    d.deserialize_any(AutoF64Visitor)
 }
 
 /// An optional key whose explicit `null` is an error: omit the key to get
@@ -286,23 +362,7 @@ pub struct Tolerances {
     pub(crate) atol: Vec<f64>,
 }
 
-#[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct OdeExpr {
-    #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) y_count: i32,
-    #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) p_count: i32,
-    /// One equation per state, or a compiled-model identifier as the only
-    /// string.
-    #[get = "pub"]
-    #[serde(deserialize_with = "de_trimmed_strings")]
-    pub(crate) expr: Vec<String>,
-}
-
-/// Bounds of the parameters, `p_count` each.
+/// Bounds of the parameters, one value each.
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Bounds {
@@ -324,10 +384,6 @@ pub struct OptSolver {
     #[get = "pub"]
     #[serde(default, deserialize_with = "not_null")]
     pub(crate) parallelization: Option<Parallelization>,
-    /// Starting points, `p_count` values each. Only the first one is warm
-    /// started and time scaled by cuqdyn.
-    #[get = "pub"]
-    pub(crate) init_solutions: Vec<Vec<f64>>,
 }
 
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
@@ -342,9 +398,6 @@ pub struct Run {
     #[get = "pub"]
     #[serde(default = "zero", deserialize_with = "de_int")]
     pub(crate) verbose: c_int,
-    #[get = "pub"]
-    #[serde(default = "one", deserialize_with = "de_int")]
-    pub(crate) local_search: c_int,
     #[get = "pub"]
     pub(crate) stopping_criteria: StoppingCriteria,
 }
@@ -371,7 +424,7 @@ pub struct StoppingCriteria {
 /// The optimiser. Whether this build can run it is checked in C.
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub enum MethodName {
+pub enum GlobalSolver {
     /// The sequential eSS (sacess "ScatterSearch").
     #[serde(rename = "eSS_seq")]
     EssSeq = 0,
@@ -384,62 +437,40 @@ pub enum MethodName {
 #[serde(deny_unknown_fields)]
 pub struct Method {
     #[get = "pub"]
-    pub(crate) name: MethodName,
+    pub(crate) global_search: GlobalSearch,
+    /// The local solver. Without this block there is no local search.
     #[get = "pub"]
-    #[serde(default)]
-    pub(crate) user_options: UserOptions,
-    #[get = "pub"]
-    #[serde(default)]
-    pub(crate) global_options: GlobalOptions,
-    #[get = "pub"]
-    pub(crate) local_options: LocalOptions,
+    #[serde(default, deserialize_with = "not_null")]
+    pub(crate) local_options: Option<LocalOptions>,
 }
 
+/// The scatter search. Every key but `solver` may be left out or set to
+/// "auto", which gives the sacess default.
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct UserOptions {
+#[serde(deny_unknown_fields)]
+pub struct GlobalSearch {
     #[get = "pub"]
-    pub(crate) prob_bound: f64,
+    pub(crate) solver: GlobalSolver,
+    /// Size of the population (the refset of sacess). SaCeSS gives every
+    /// process its own size and ignores this one.
     #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) nstuck_solution: c_int,
-}
-
-impl Default for UserOptions {
-    fn default() -> Self {
-        Self {
-            prob_bound: minus_one_f64(),
-            nstuck_solution: minus_one(),
-        }
-    }
-}
-
-#[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct GlobalOptions {
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) dim_pop: Option<c_int>,
     #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) dim_ref: c_int,
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) ndiverse: Option<c_int>,
     #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) ndiverse: c_int,
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) combination: Option<c_int>,
     #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) combination: c_int,
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) n_stuck: Option<c_int>,
     #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) n_stuck: c_int,
-}
-
-impl Default for GlobalOptions {
-    fn default() -> Self {
-        Self {
-            dim_ref: minus_one(),
-            ndiverse: minus_one(),
-            combination: minus_one(),
-            n_stuck: minus_one(),
-        }
-    }
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) nstuck_solution: Option<c_int>,
+    #[get = "pub"]
+    #[serde(default, deserialize_with = "auto_f64")]
+    pub(crate) prob_bound: Option<f64>,
 }
 
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
@@ -473,41 +504,52 @@ pub struct LocalOptions {
 }
 
 #[repr(i32)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ParallelizationName {
+    #[default]
+    #[serde(alias = "auto")]
     Cooperative = 0,
     Island = 1,
 }
 
-/// saCeSS settings. Every key is required when the block is present: the
-/// XML reader had no defaults for them either.
+/// SaCeSS settings. sacess has no defaults for them, so the "auto" values are
+/// the `AUTO_*` constants below.
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Parallelization {
     #[get = "pub"]
+    #[serde(default)]
     pub(crate) name: ParallelizationName,
     #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) reception_threshold: c_int,
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) reception_threshold: Option<c_int>,
     #[get = "pub"]
-    #[serde(deserialize_with = "de_int")]
-    pub(crate) evals_threshold: c_int,
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) evals_threshold: Option<c_int>,
     #[get = "pub"]
-    #[serde(rename = "mult_num_sendSol", deserialize_with = "de_int")]
-    pub(crate) mult_num_send_sol: c_int,
+    #[serde(rename = "mult_num_sendSol", default, deserialize_with = "auto_int")]
+    pub(crate) mult_num_send_sol: Option<c_int>,
     #[get = "pub"]
-    #[serde(rename = "minimum_num_sendSol", deserialize_with = "de_int")]
-    pub(crate) minimum_num_send_sol: c_int,
+    #[serde(rename = "minimum_num_sendSol", default, deserialize_with = "auto_int")]
+    pub(crate) minimum_num_send_sol: Option<c_int>,
     #[get = "pub"]
-    pub(crate) migration_max_time: f64,
+    #[serde(default, deserialize_with = "auto_f64")]
+    pub(crate) migration_max_time: Option<f64>,
 }
+
+pub const AUTO_RECEPTION_THRESHOLD: c_int = 1;
+pub const AUTO_EVALS_THRESHOLD: c_int = 1;
+pub const AUTO_MULT_NUM_SEND_SOL: c_int = 10;
+pub const AUTO_MINIMUM_NUM_SEND_SOL: c_int = 20;
+pub const AUTO_MIGRATION_MAX_TIME: f64 = 10.0;
 
 // --- The whole file --------------------------------------------------------------
 
+/// The model and what is known about it before any fit.
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub struct CuqdynConfigRs {
+pub struct Problem {
     /// Example name, used in messages.
     #[get = "pub"]
     #[serde(default)]
@@ -516,27 +558,57 @@ pub struct CuqdynConfigRs {
     #[get = "pub"]
     #[serde(default)]
     pub(crate) description: String,
+    /// One equation per state, or a compiled-model identifier as the only
+    /// string.
     #[get = "pub"]
-    pub(crate) tolerances: Tolerances,
+    #[serde(deserialize_with = "de_trimmed_strings")]
+    pub(crate) ode_expr: Vec<String>,
     #[get = "pub"]
-    pub(crate) ode_expr: OdeExpr,
+    pub(crate) cvodes_tolerances: Tolerances,
     #[get = "pub"]
-    #[serde(default = "default_time_scaling")]
-    pub(crate) time_scaling: f64,
+    pub(crate) bounds: Bounds,
+    /// Starting points, one value per parameter each. Only the first one is
+    /// warm started and time scaled by cuqdyn.
+    #[get = "pub"]
+    pub(crate) init_solutions: Vec<Vec<f64>>,
     #[get = "pub"]
     #[serde(default, deserialize_with = "not_null")]
     pub(crate) y0: Option<Vec<f64>>,
+}
+
+/// The UQ settings.
+#[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct CuqdynOptions {
     #[get = "pub"]
-    #[serde(default = "default_alp")]
     pub(crate) alp: f64,
     #[get = "pub"]
-    #[serde(default)]
     pub(crate) cost: CostOptions,
     #[get = "pub"]
-    #[serde(default)]
     pub(crate) fim: FimOptions,
     #[get = "pub"]
-    pub(crate) bounds: Bounds,
+    pub(crate) time_scaling: f64,
+}
+
+impl Default for CuqdynOptions {
+    fn default() -> Self {
+        Self {
+            alp: default_alp(),
+            cost: CostOptions::default(),
+            fim: FimOptions::default(),
+            time_scaling: default_time_scaling(),
+        }
+    }
+}
+
+#[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CuqdynConfigRs {
+    #[get = "pub"]
+    pub(crate) problem: Problem,
+    #[get = "pub"]
+    #[serde(rename = "cuqdyn-c_options", default)]
+    pub(crate) options: CuqdynOptions,
     #[get = "pub"]
     pub(crate) opt_solver: OptSolver,
 }
@@ -550,7 +622,6 @@ pub struct SolverFile {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    pub bounds: Bounds,
     pub opt_solver: OptSolver,
 }
 
@@ -587,6 +658,27 @@ pub fn parse_str<T: for<'de> Deserialize<'de>>(file: &str, text: &str) -> Result
 }
 
 impl CuqdynConfigRs {
+    /// The compiled model `ode_expr` names, if any.
+    fn compiled(&self) -> Option<CompiledModel> {
+        self.problem
+            .ode_expr
+            .iter()
+            .find_map(|e| CompiledModel::from_identifier(e))
+    }
+
+    /// Number of states: that of the compiled model, or one per equation.
+    pub fn y_count(&self) -> i32 {
+        match self.compiled() {
+            Some(model) => model.dims().0,
+            None => self.problem.ode_expr.len() as i32,
+        }
+    }
+
+    /// Number of parameters: the bounds have one value for each.
+    pub fn p_count(&self) -> i32 {
+        self.problem.bounds.lb.len() as i32
+    }
+
     /// Reads `config` and, when given, the solver-only `solver_override`,
     /// then validates the result.
     pub fn from_files(config: &str, solver_override: Option<&str>) -> Result<Self, ConfigError> {
@@ -594,7 +686,6 @@ impl CuqdynConfigRs {
         let mut source = config.to_string();
         if let Some(solver) = solver_override {
             let s: SolverFile = parse_str(solver, &read_file(solver)?)?;
-            conf.bounds = s.bounds;
             conf.opt_solver = s.opt_solver;
             source = format!("{} + {}", config, solver);
         }
@@ -608,8 +699,8 @@ impl CuqdynConfigRs {
     /// state count of the data file) are done in C once the data is read.
     pub fn validate(&self) -> Result<(), Invalid> {
         self.validate_model()?;
-        self.validate_uq()?;
         self.validate_bounds()?;
+        self.validate_options()?;
         self.validate_opt_solver()?;
         // Last, as it is the costliest check and needs sane counts.
         models::build_model(self)?;
@@ -617,114 +708,77 @@ impl CuqdynConfigRs {
     }
 
     fn validate_model(&self) -> Result<(), Invalid> {
-        let o = &self.ode_expr;
-        if o.y_count <= 0 {
-            return invalid(
-                "ode_expr.y_count",
-                format!("must be > 0, got {}", o.y_count),
-            );
+        let pr = &self.problem;
+        check_string("problem.name", &pr.name)?;
+        check_string("problem.description", &pr.description)?;
+        if pr.ode_expr.is_empty() {
+            return invalid("problem.ode_expr", "must not be empty");
         }
-        if o.p_count <= 0 {
-            return invalid(
-                "ode_expr.p_count",
-                format!("must be > 0, got {}", o.p_count),
-            );
-        }
-        check_strings("name", std::slice::from_ref(&self.name))?;
-        check_strings("description", std::slice::from_ref(&self.description))?;
-        if o.expr.is_empty() {
-            return invalid("ode_expr.expr", "must not be empty");
-        }
-        for (i, e) in o.expr.iter().enumerate() {
+        for (i, e) in pr.ode_expr.iter().enumerate() {
+            let path = format!("problem.ode_expr[{}]", i);
             if e.is_empty() {
-                return invalid(format!("ode_expr.expr[{}]", i), "empty expression");
+                return invalid(path, "empty expression");
             }
-            if e.contains('\0') {
-                return invalid(format!("ode_expr.expr[{}]", i), "contains a NUL byte");
-            }
-        }
-        let compiled: Vec<(usize, CompiledModel)> = o
-            .expr
-            .iter()
-            .enumerate()
-            .filter_map(|(i, e)| CompiledModel::from_identifier(e).map(|m| (i, m)))
-            .collect();
-        match compiled.first() {
-            Some(&(i, model)) => {
-                if o.expr.len() != 1 {
-                    return invalid(
-                        format!("ode_expr.expr[{}]", i),
-                        format!(
-                            "{:?} is a compiled-model identifier and must be the only string",
-                            o.expr[i]
-                        ),
-                    );
-                }
-                let (y, p) = model.dims();
-                if o.y_count != y || o.p_count != p {
-                    return invalid(
-                        "ode_expr",
-                        format!(
-                            "the compiled model {:?} has y_count {} and p_count {}, got {} and {}",
-                            o.expr[0], y, p, o.y_count, o.p_count
-                        ),
-                    );
-                }
-            }
-            None => {
-                if o.expr.len() != o.y_count as usize {
-                    return invalid(
-                        "ode_expr.expr",
-                        format!("{} equations for y_count {}", o.expr.len(), o.y_count),
-                    );
-                }
-            }
-        }
-        let n = o.y_count as usize;
-        if self.tolerances.atol.len() != n {
-            return invalid(
-                "tolerances.atol",
-                format!(
-                    "length {} differs from y_count {}",
-                    self.tolerances.atol.len(),
-                    n
-                ),
-            );
-        }
-        if self.time_scaling <= 0.0 {
-            return invalid(
-                "time_scaling",
-                format!("must be > 0, got {}", self.time_scaling),
-            );
-        }
-        if let Some(y0) = &self.y0 {
-            if y0.len() != n {
+            check_string(&path, e)?;
+            if pr.ode_expr.len() != 1 && CompiledModel::from_identifier(e).is_some() {
                 return invalid(
-                    "y0",
-                    format!("length {} differs from y_count {}", y0.len(), n),
+                    path,
+                    format!(
+                        "{:?} is a compiled-model identifier and must be the only string",
+                        e
+                    ),
+                );
+            }
+        }
+        let n = self.y_count() as usize;
+        for (path, len) in [
+            (
+                "problem.cvodes_tolerances.atol",
+                pr.cvodes_tolerances.atol.len(),
+            ),
+            ("problem.y0", pr.y0.as_ref().map_or(n, |y0| y0.len())),
+        ] {
+            if len != n {
+                return invalid(
+                    path,
+                    format!("{} value(s), but the model has {} state(s)", len, n),
                 );
             }
         }
         Ok(())
     }
 
-    fn validate_uq(&self) -> Result<(), Invalid> {
-        if self.alp <= 0.0 || self.alp >= 0.5 {
+    fn validate_options(&self) -> Result<(), Invalid> {
+        let o = &self.options;
+        if o.alp <= 0.0 || o.alp >= 0.5 {
             return invalid(
-                "alp",
-                format!("must satisfy 0 < alp < 0.5, got {}", self.alp),
+                "cuqdyn-c_options.alp",
+                format!("must satisfy 0 < alp < 0.5, got {}", o.alp),
             );
         }
-        let c = &self.cost;
+        if o.time_scaling <= 0.0 {
+            return invalid(
+                "cuqdyn-c_options.time_scaling",
+                format!("must be > 0, got {}", o.time_scaling),
+            );
+        }
+        let c = &o.cost;
         match c.residual_model {
             ResidualModel::KnownSigma => match &c.sigma {
-                None => return invalid("cost.sigma", "required by residual_model known_sigma"),
-                Some(s) if s.is_empty() => return invalid("cost.sigma", "must not be empty"),
+                None => {
+                    return invalid(
+                        "cuqdyn-c_options.cost.sigma",
+                        "required by residual_model known_sigma",
+                    )
+                }
+                Some(s) if s.is_empty() => {
+                    return invalid("cuqdyn-c_options.cost.sigma", "must not be empty")
+                }
                 Some(s) => {
                     for (i, v) in s.iter().enumerate() {
                         if !v.is_finite() || *v <= 0.0 {
                             return invalid(
-                                format!("cost.sigma[{}]", i),
+                                format!("cuqdyn-c_options.cost.sigma[{}]", i),
                                 format!("must be finite and > 0, got {}", v),
                             );
                         }
@@ -734,18 +788,21 @@ impl CuqdynConfigRs {
             ResidualModel::StateWeights => match &c.observed_state_weights {
                 None => {
                     return invalid(
-                        "cost.observed_state_weights",
+                        "cuqdyn-c_options.cost.observed_state_weights",
                         "required by residual_model state_weights",
                     )
                 }
                 Some(w) if w.is_empty() => {
-                    return invalid("cost.observed_state_weights", "must not be empty")
+                    return invalid(
+                        "cuqdyn-c_options.cost.observed_state_weights",
+                        "must not be empty",
+                    )
                 }
                 Some(w) => {
                     for (i, v) in w.iter().enumerate() {
                         if !v.is_finite() {
                             return invalid(
-                                format!("cost.observed_state_weights[{}]", i),
+                                format!("cuqdyn-c_options.cost.observed_state_weights[{}]", i),
                                 format!("must be finite, got {}", v),
                             );
                         }
@@ -758,27 +815,102 @@ impl CuqdynConfigRs {
     }
 
     fn validate_bounds(&self) -> Result<(), Invalid> {
-        let p = self.ode_expr.p_count as usize;
-        let b = &self.bounds;
-        if b.lb.len() != p {
-            return invalid(
-                "bounds.lb",
-                format!("length {} differs from p_count {}", b.lb.len(), p),
-            );
+        let pr = &self.problem;
+        let b = &pr.bounds;
+        let p = b.lb.len();
+        if p == 0 {
+            return invalid("problem.bounds.lb", "must not be empty");
         }
         if b.ub.len() != p {
             return invalid(
-                "bounds.ub",
-                format!("length {} differs from p_count {}", b.ub.len(), p),
+                "problem.bounds.ub",
+                format!("{} value(s), but lb has {}", b.ub.len(), p),
             );
+        }
+        if let Some(model) = self.compiled() {
+            let n = model.dims().1 as usize;
+            if p != n {
+                return invalid(
+                    "problem.bounds",
+                    format!(
+                        "{} parameter(s), but the compiled model {:?} has {}",
+                        p, pr.ode_expr[0], n
+                    ),
+                );
+            }
         }
         for i in 0..p {
             if b.lb[i] > b.ub[i] {
                 return invalid(
-                    format!("bounds.lb[{}]", i),
+                    format!("problem.bounds.lb[{}]", i),
                     format!("{} is greater than ub {}", b.lb[i], b.ub[i]),
                 );
             }
+        }
+
+        let path = "problem.init_solutions";
+        let pts = &pr.init_solutions;
+        if pts.is_empty() {
+            return invalid(path, "needs at least one point");
+        }
+        if pts.len() > 1 && self.options.time_scaling != 1.0 {
+            return invalid(
+                path,
+                "only one point is allowed when time_scaling is not 1, since only the first \
+                 one is scaled",
+            );
+        }
+        for (k, x) in pts.iter().enumerate() {
+            if x.len() != p {
+                return invalid(
+                    format!("{}[{}]", path, k),
+                    format!(
+                        "{} value(s), but the bounds have {} parameter(s)",
+                        x.len(),
+                        p
+                    ),
+                );
+            }
+            for (i, v) in x.iter().enumerate() {
+                if *v < b.lb[i] || *v > b.ub[i] {
+                    return invalid(
+                        format!("{}[{}][{}]", path, k, i),
+                        format!("{} is outside the bounds [{}, {}]", v, b.lb[i], b.ub[i]),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_global_search(&self) -> Result<(), Invalid> {
+        let g = "opt_solver.method.global_search";
+        let gs = &self.opt_solver.method.global_search;
+        // The combination step divides by dim_pop - 2.
+        for (key, v, min) in [
+            ("dim_pop", gs.dim_pop, 3),
+            ("ndiverse", gs.ndiverse, 1),
+            ("n_stuck", gs.n_stuck, 0),
+            ("nstuck_solution", gs.nstuck_solution, 0),
+        ] {
+            if let Some(v) = v.filter(|v| *v < min) {
+                return invalid(
+                    format!("{}.{}", g, key),
+                    format!("must be >= {} or \"auto\", got {}", min, v),
+                );
+            }
+        }
+        if let Some(c) = gs.combination.filter(|c| *c != 1 && *c != 2) {
+            return invalid(
+                format!("{}.combination", g),
+                format!("must be 1, 2 or \"auto\", got {}", c),
+            );
+        }
+        if let Some(v) = gs.prob_bound.filter(|v| !(0.0..=1.0).contains(v)) {
+            return invalid(
+                format!("{}.prob_bound", g),
+                format!("must be between 0 and 1 or \"auto\", got {}", v),
+            );
         }
         Ok(())
     }
@@ -805,12 +937,6 @@ impl CuqdynConfigRs {
                 "output 1 requires verbose 1 (sacess exits silently otherwise)",
             );
         }
-        if run.local_search != 1 {
-            return invalid(
-                format!("{}.local_search", r),
-                format!("must be 1 (sacess requires it), got {}", run.local_search),
-            );
-        }
         let sc = &run.stopping_criteria;
         let s = "opt_solver.run.stopping_criteria";
         if sc.maxevaluation <= 0.0 {
@@ -826,44 +952,9 @@ impl CuqdynConfigRs {
             );
         }
 
-        let m = &os.method;
-        let g = "opt_solver.method.global_options";
-        let c = m.global_options.combination;
-        if c != -1 && c != 1 && c != 2 {
-            return invalid(
-                format!("{}.combination", g),
-                format!("must be 1 or 2, got {}", c),
-            );
-        }
-        let lo = &m.local_options;
-        let l = "opt_solver.method.local_options";
-        check_local_solver(&format!("{}.solver", l), &lo.solver)?;
-        if lo.evalmax <= 0 {
-            return invalid(
-                format!("{}.evalmax", l),
-                format!("must be > 0, got {}", lo.evalmax),
-            );
-        }
-        if lo.n1 < 0 {
-            return invalid(format!("{}.n1", l), format!("must be >= 0, got {}", lo.n1));
-        }
-        if lo.n2 < 1 {
-            return invalid(format!("{}.n2", l), format!("must be >= 1, got {}", lo.n2));
-        }
-        if lo.balance < 0.0 || lo.balance > 1.0 {
-            return invalid(
-                format!("{}.balance", l),
-                format!("must satisfy 0 <= balance <= 1, got {}", lo.balance),
-            );
-        }
-        if !matches!(lo.tol, -1 | 1 | 2 | 3) {
-            return invalid(
-                format!("{}.tol", l),
-                format!("must be 1, 2 or 3, got {}", lo.tol),
-            );
-        }
-        if let Some(finish) = &lo.finish {
-            check_local_solver(&format!("{}.finish", l), finish)?;
+        self.validate_global_search()?;
+        if let Some(lo) = &os.method.local_options {
+            validate_local_options(lo)?;
         }
 
         if let Some(par) = &os.parallelization {
@@ -874,61 +965,61 @@ impl CuqdynConfigRs {
                 ("mult_num_sendSol", par.mult_num_send_sol),
                 ("minimum_num_sendSol", par.minimum_num_send_sol),
             ] {
-                if v < 0 {
+                if let Some(v) = v.filter(|v| *v < 0) {
                     return invalid(
                         format!("{}.{}", pp, key),
                         format!("must be >= 0, got {}", v),
                     );
                 }
             }
-            if par.migration_max_time < 0.0 {
+            if let Some(t) = par.migration_max_time.filter(|t| *t < 0.0) {
                 return invalid(
                     format!("{}.migration_max_time", pp),
-                    format!("must be >= 0, got {}", par.migration_max_time),
+                    format!("must be >= 0, got {}", t),
                 );
             }
         }
 
-        let p = self.ode_expr.p_count as usize;
-        let pts = &os.init_solutions;
-        if pts.is_empty() {
-            return invalid("opt_solver.init_solutions", "needs at least one point");
-        }
-        if pts.len() > 1 && self.time_scaling != 1.0 {
-            return invalid(
-                "opt_solver.init_solutions",
-                "only one point is allowed when time_scaling is not 1, since only the first \
-                 one is scaled",
-            );
-        }
-        for (k, x) in pts.iter().enumerate() {
-            if x.len() != p {
-                return invalid(
-                    format!("opt_solver.init_solutions[{}]", k),
-                    format!("length {} differs from p_count {}", x.len(), p),
-                );
-            }
-            for (i, v) in x.iter().enumerate() {
-                if *v < self.bounds.lb[i] || *v > self.bounds.ub[i] {
-                    return invalid(
-                        format!("opt_solver.init_solutions[{}][{}]", k, i),
-                        format!(
-                            "{} is outside the bounds [{}, {}]",
-                            v, self.bounds.lb[i], self.bounds.ub[i]
-                        ),
-                    );
-                }
-            }
-        }
         Ok(())
     }
 }
 
-fn check_strings(path: &str, strings: &[String]) -> Result<(), Invalid> {
-    for s in strings {
-        if s.contains('\0') {
-            return invalid(path, "contains a NUL byte");
-        }
+fn validate_local_options(lo: &LocalOptions) -> Result<(), Invalid> {
+    let l = "opt_solver.method.local_options";
+    check_local_solver(&format!("{}.solver", l), &lo.solver)?;
+    if lo.evalmax <= 0 {
+        return invalid(
+            format!("{}.evalmax", l),
+            format!("must be > 0, got {}", lo.evalmax),
+        );
+    }
+    if lo.n1 < 0 {
+        return invalid(format!("{}.n1", l), format!("must be >= 0, got {}", lo.n1));
+    }
+    if lo.n2 < 1 {
+        return invalid(format!("{}.n2", l), format!("must be >= 1, got {}", lo.n2));
+    }
+    if lo.balance < 0.0 || lo.balance > 1.0 {
+        return invalid(
+            format!("{}.balance", l),
+            format!("must satisfy 0 <= balance <= 1, got {}", lo.balance),
+        );
+    }
+    if !matches!(lo.tol, -1 | 1 | 2 | 3) {
+        return invalid(
+            format!("{}.tol", l),
+            format!("must be 1, 2 or 3, got {}", lo.tol),
+        );
+    }
+    if let Some(finish) = &lo.finish {
+        check_local_solver(&format!("{}.finish", l), finish)?;
+    }
+    Ok(())
+}
+
+fn check_string(path: &str, s: &str) -> Result<(), Invalid> {
+    if s.contains('\0') {
+        return invalid(path, "contains a NUL byte");
     }
     Ok(())
 }
@@ -956,18 +1047,45 @@ fn check_local_solver(path: &str, solver: &str) -> Result<(), Invalid> {
 // --- Presets, for tests and benches ---------------------------------------------
 
 impl CuqdynConfigRs {
-    /// Minimal valid optimiser settings for `p` parameters in [0, 1].
-    fn preset_solver(p: usize) -> (Bounds, OptSolver) {
-        let bounds = Bounds {
-            lb: vec![0.0; p],
-            ub: vec![1.0; p],
-        };
-        let opt_solver = OptSolver {
+    fn preset(
+        rtol: f64,
+        y_count: usize,
+        p_count: usize,
+        expr: &[&str],
+        time_scaling: f64,
+        y0: Option<Vec<f64>>,
+    ) -> Self {
+        Self {
+            problem: Problem {
+                name: String::new(),
+                description: String::new(),
+                ode_expr: expr.iter().map(|s| s.to_string()).collect(),
+                cvodes_tolerances: Tolerances {
+                    rtol,
+                    atol: vec![1e-8; y_count],
+                },
+                bounds: Bounds {
+                    lb: vec![0.0; p_count],
+                    ub: vec![1.0; p_count],
+                },
+                init_solutions: vec![vec![0.5; p_count]],
+                y0,
+            },
+            options: CuqdynOptions {
+                time_scaling,
+                ..CuqdynOptions::default()
+            },
+            opt_solver: Self::preset_solver(),
+        }
+    }
+
+    /// Minimal valid optimiser settings.
+    fn preset_solver() -> OptSolver {
+        OptSolver {
             run: Run {
                 log_scale: 1,
                 output: 0,
                 verbose: 0,
-                local_search: 1,
                 stopping_criteria: StoppingCriteria {
                     maxevaluation: 1000.0,
                     maxtime: -1.0,
@@ -975,10 +1093,16 @@ impl CuqdynConfigRs {
                 },
             },
             method: Method {
-                name: MethodName::EssSeq,
-                user_options: UserOptions::default(),
-                global_options: GlobalOptions::default(),
-                local_options: LocalOptions {
+                global_search: GlobalSearch {
+                    solver: GlobalSolver::EssSeq,
+                    dim_pop: None,
+                    ndiverse: None,
+                    combination: None,
+                    n_stuck: None,
+                    nstuck_solution: None,
+                    prob_bound: None,
+                },
+                local_options: Some(LocalOptions {
                     solver: "dhc".to_string(),
                     tol: 2,
                     evalmax: 100,
@@ -988,42 +1112,9 @@ impl CuqdynConfigRs {
                     balance: 0.25,
                     finish: None,
                     bestx: -1,
-                },
+                }),
             },
             parallelization: None,
-            init_solutions: vec![vec![0.5; p]],
-        };
-        (bounds, opt_solver)
-    }
-
-    fn preset(
-        rtol: f64,
-        y_count: i32,
-        p_count: i32,
-        expr: &[&str],
-        time_scaling: f64,
-        y0: Option<Vec<f64>>,
-    ) -> Self {
-        let (bounds, opt_solver) = Self::preset_solver(p_count as usize);
-        Self {
-            name: String::new(),
-            description: String::new(),
-            tolerances: Tolerances {
-                rtol,
-                atol: vec![1e-8; y_count as usize],
-            },
-            ode_expr: OdeExpr {
-                y_count,
-                p_count,
-                expr: expr.iter().map(|s| s.to_string()).collect(),
-            },
-            time_scaling,
-            y0,
-            alp: default_alp(),
-            cost: CostOptions::default(),
-            fim: FimOptions::default(),
-            bounds,
-            opt_solver,
         }
     }
 
@@ -1112,23 +1203,26 @@ mod tests {
     use serde_json::{json, Value};
 
     const BASE: &str = r#"{
-      "name": "test",
-      "tolerances": { "rtol": 1e-6, "atol": [1e-8, 1e-8] },
-      "ode_expr": { "y_count": 2, "p_count": 4,
-                    "expr": ["(p0 - p1 * y1) * y0", "(p2 * y0 - p3) * y1"] },
-      "alp": 0.025,
-      "cost": { "residual_model": "known_sigma", "sigma": [2.5], "sigma_is_known": true },
-      "bounds": { "lb": [0.1, 0.004, 0.004, 0.1], "ub": [1.0, 0.04, 0.04, 1.0] },
+      "problem": {
+        "name": "test",
+        "ode_expr": ["(p0 - p1 * y1) * y0", "(p2 * y0 - p3) * y1"],
+        "cvodes_tolerances": { "rtol": 1e-6, "atol": [1e-8, 1e-8] },
+        "bounds": { "lb": [0.1, 0.004, 0.004, 0.1], "ub": [1.0, 0.04, 0.04, 1.0] },
+        "init_solutions": [[0.4, 0.016, 0.016, 0.4]]
+      },
+      "cuqdyn-c_options": {
+        "alp": 0.025,
+        "cost": { "residual_model": "known_sigma", "sigma": [2.5], "sigma_is_known": true }
+      },
       "opt_solver": {
-        "run": { "log_scale": 1, "output": 0, "verbose": 1, "local_search": 1,
+        "run": { "log_scale": 1, "output": 0, "verbose": 1,
                  "stopping_criteria": { "maxevaluation": 2000, "maxtime": 1e10 } },
-        "method": { "name": "eSS_seq",
+        "method": { "global_search": { "solver": "eSS_seq", "dim_pop": "auto" },
                     "local_options": { "solver": "dhc", "tol": 2, "evalmax": 400,
                                        "iterprint": 0, "n1": 1, "n2": 10, "balance": 0.25 } },
         "parallelization": { "name": "cooperative", "reception_threshold": 1,
                              "evals_threshold": 1000, "mult_num_sendSol": 10,
-                             "minimum_num_sendSol": 20, "migration_max_time": 10 },
-        "init_solutions": [[0.4, 0.016, 0.016, 0.4]]
+                             "minimum_num_sendSol": 20, "migration_max_time": 10 }
       }
     }"#;
 
@@ -1182,7 +1276,16 @@ mod tests {
     #[test]
     fn base_is_valid() {
         let conf = load(&base()).unwrap();
-        assert_eq!(*conf.opt_solver.method.local_options.evalmax(), 400);
+        assert_eq!(
+            *conf
+                .opt_solver
+                .method
+                .local_options
+                .as_ref()
+                .unwrap()
+                .evalmax(),
+            400
+        );
         assert_eq!(
             *conf.opt_solver.run.stopping_criteria.maxevaluation(),
             2000.0
@@ -1195,91 +1298,82 @@ mod tests {
     fn enum_options_come_from_their_strings() {
         let doc = edit(
             base(),
-            "fim",
+            "cuqdyn-c_options.fim",
             Some(json!({ "parameterization": "natural" })),
         );
         let conf = load(&doc).unwrap();
-        assert_eq!(*conf.cost().residual_model(), ResidualModel::KnownSigma);
-        assert_eq!(*conf.fim().parameterization(), FimParameterization::Natural);
+        assert_eq!(
+            *conf.options().cost().residual_model(),
+            ResidualModel::KnownSigma
+        );
+        assert_eq!(
+            *conf.options().fim().parameterization(),
+            FimParameterization::Natural
+        );
     }
 
     #[test]
     fn enum_options_default_when_absent() {
-        let doc = edit(base(), "cost", None);
+        let doc = edit(base(), "cuqdyn-c_options.cost", None);
         let conf = load(&doc).unwrap();
-        assert_eq!(*conf.cost().residual_model(), ResidualModel::None);
-        assert_eq!(*conf.fim().parameterization(), FimParameterization::Log);
-        assert_eq!(*conf.alp(), 0.025);
-        assert_eq!(*conf.time_scaling(), 1.0);
+        assert_eq!(*conf.options().cost().residual_model(), ResidualModel::None);
+        assert_eq!(
+            *conf.options().fim().parameterization(),
+            FimParameterization::Log
+        );
+        assert_eq!(*conf.options().alp(), 0.025);
+        assert_eq!(*conf.options().time_scaling(), 1.0);
     }
 
     #[test]
     fn unknown_enum_option_is_an_error() {
         let e = err(edit(
             base(),
-            "fim",
+            "cuqdyn-c_options.fim",
             Some(json!({ "parameterization": "asd" })),
         ));
-        assert_eq!(e.path, "fim.parameterization");
+        assert_eq!(e.path, "cuqdyn-c_options.fim.parameterization");
         assert!(e.message.contains("asd"), "{}", e);
     }
 
     #[test]
     fn compiled_model_identifier_is_kept_alone() {
-        let doc = edit(
-            edit(
-                edit(base(), "ode_expr.expr", Some(json!([" alpha-pinene "]))),
-                "ode_expr.y_count",
-                Some(json!(5)),
-            ),
-            "ode_expr.p_count",
-            Some(json!(5)),
-        );
-        let doc = edit(
-            doc,
-            "tolerances.atol",
-            Some(json!([1e-8, 1e-8, 1e-8, 1e-8, 1e-8])),
-        );
-        let doc = edit(
-            doc,
-            "bounds",
-            Some(json!({ "lb": [0, 0, 0, 0, 0], "ub": [1, 1, 1, 1, 1] })),
-        );
-        let doc = edit(
-            doc,
-            "opt_solver.init_solutions",
-            Some(json!([[1, 1, 1, 1, 1]])),
-        );
+        let mut doc = base();
+        doc["problem"]["ode_expr"] = json!([" alpha-pinene "]);
+        doc["problem"]["cvodes_tolerances"]["atol"] = json!(vec![1e-8; 5]);
+        doc["problem"]["bounds"] = json!({ "lb": vec![0; 5], "ub": vec![1; 5] });
+        doc["problem"]["init_solutions"] = json!([vec![1; 5]]);
         let conf = load(&doc).unwrap();
-        assert_eq!(conf.ode_expr().expr(), &vec!["alpha-pinene".to_string()]);
+        assert_eq!(conf.problem().ode_expr(), &vec!["alpha-pinene".to_string()]);
+        assert_eq!((conf.y_count(), conf.p_count()), (5, 5));
     }
 
     #[test]
     fn nfkb_identifier_survives_trimming() {
         let conf = CuqdynConfigRs::nfkb();
         let mut doc: Value = serde_json::from_str(BASE).unwrap();
+        doc = edit(doc, "problem.ode_expr", Some(json!([" nfkb "])));
         doc = edit(
             doc,
-            "ode_expr",
-            Some(json!({ "y_count": 15, "p_count": 29, "expr": [" nfkb "] })),
+            "problem.cvodes_tolerances.atol",
+            Some(json!(vec![1e-8; 15])),
         );
-        doc = edit(doc, "tolerances.atol", Some(json!(vec![1e-8; 15])));
         doc = edit(
             doc,
-            "bounds",
+            "problem.bounds",
             Some(json!({ "lb": vec![0.0; 29], "ub": vec![1.0; 29] })),
         );
+        doc = edit(doc, "problem.init_solutions", Some(json!([vec![0.5; 29]])));
+        doc = edit(doc, "cuqdyn-c_options.time_scaling", Some(json!(0.001)));
         doc = edit(
             doc,
-            "opt_solver.init_solutions",
-            Some(json!([vec![0.5; 29]])),
+            "problem.y0",
+            Some(json!(conf.problem().y0().clone().unwrap())),
         );
-        doc = edit(doc, "time_scaling", Some(json!(0.001)));
-        doc = edit(doc, "y0", Some(json!(conf.y0().clone().unwrap())));
         let loaded = load(&doc).unwrap();
-        assert_eq!(loaded.ode_expr().expr(), conf.ode_expr().expr());
-        assert_eq!(loaded.y0(), conf.y0());
-        assert_eq!(*loaded.time_scaling(), 0.001);
+        assert_eq!(loaded.problem().ode_expr(), conf.problem().ode_expr());
+        assert_eq!(loaded.problem().y0(), conf.problem().y0());
+        assert_eq!(*loaded.options().time_scaling(), 0.001);
     }
 
     #[test]
@@ -1287,19 +1381,21 @@ mod tests {
         let doc = edit(
             edit(
                 base(),
-                "ode_expr",
-                Some(
-                    json!({ "y_count": 1, "p_count": 2, "expr": ["  p0 * y0 * (1 - y0 / p1)  "] }),
-                ),
+                "problem.ode_expr",
+                Some(json!(["  p0 * y0 * (1 - y0 / p1)  "])),
             ),
-            "tolerances.atol",
+            "problem.cvodes_tolerances.atol",
             Some(json!([1e-8])),
         );
-        let doc = edit(doc, "bounds", Some(json!({ "lb": [0, 0], "ub": [1, 200] })));
-        let doc = edit(doc, "opt_solver.init_solutions", Some(json!([[0.5, 150]])));
+        let doc = edit(
+            doc,
+            "problem.bounds",
+            Some(json!({ "lb": [0, 0], "ub": [1, 200] })),
+        );
+        let doc = edit(doc, "problem.init_solutions", Some(json!([[0.5, 150]])));
         let conf = load(&doc).unwrap();
         assert_eq!(
-            conf.ode_expr().expr(),
+            conf.problem().ode_expr(),
             &vec!["p0 * y0 * (1 - y0 / p1)".to_string()]
         );
     }
@@ -1310,14 +1406,16 @@ mod tests {
     fn unknown_keys_are_rejected_everywhere() {
         for path in [
             "extra",
-            "tolerances.extra",
-            "ode_expr.extra",
-            "cost.extra",
-            "bounds.extra",
+            "problem.cvodes_tolerances.extra",
+            "problem.extra",
+            "cuqdyn-c_options.extra",
+            "cuqdyn-c_options.cost.extra",
+            "problem.bounds.extra",
             "opt_solver.extra",
             "opt_solver.run.extra",
             "opt_solver.run.stopping_criteria.extra",
             "opt_solver.method.extra",
+            "opt_solver.method.global_search.extra",
             "opt_solver.method.local_options.extra",
             "opt_solver.parallelization.extra",
         ] {
@@ -1329,31 +1427,40 @@ mod tests {
                 e
             );
         }
-        let e = err(edit(base(), "fim", Some(json!({ "ridge": 1 }))));
+        let e = err(edit(
+            base(),
+            "cuqdyn-c_options.fim",
+            Some(json!({ "ridge": 1 })),
+        ));
         assert!(e.message.contains("unknown field `ridge`"), "{}", e);
-        let e = err(edit(
-            base(),
-            "opt_solver.method.user_options",
-            Some(json!({ "weight": 1 })),
-        ));
-        assert!(e.message.contains("unknown field `weight`"), "{}", e);
-        let e = err(edit(
-            base(),
+        // Keys of the first JSON format.
+        for path in [
+            "ode_expr",
+            "tolerances",
+            "bounds",
+            "opt_solver.init_solutions",
+            "opt_solver.run.local_search",
+            "opt_solver.method.name",
             "opt_solver.method.global_options",
-            Some(json!({ "tolf": 1 })),
-        ));
-        assert!(e.message.contains("unknown field `tolf`"), "{}", e);
+        ] {
+            let e = err(edit(base(), path, Some(json!(1))));
+            assert!(e.message.contains("unknown field"), "{}: {}", path, e);
+        }
     }
 
     #[test]
     fn explicit_null_is_rejected() {
         for path in [
-            "y0",
-            "alp",
-            "cost",
-            "cost.sigma",
-            "fim",
+            "problem.y0",
+            "cuqdyn-c_options",
+            "cuqdyn-c_options.alp",
+            "cuqdyn-c_options.cost",
+            "cuqdyn-c_options.cost.sigma",
+            "cuqdyn-c_options.fim",
             "opt_solver.parallelization",
+            "opt_solver.parallelization.evals_threshold",
+            "opt_solver.method.global_search.dim_pop",
+            "opt_solver.method.local_options",
             "opt_solver.method.local_options.finish",
             "opt_solver.method.local_options.tol",
             "opt_solver.run.verbose",
@@ -1365,26 +1472,23 @@ mod tests {
 
     #[test]
     fn required_keys_are_reported_missing() {
-        for (path, key) in [
-            ("tolerances", "tolerances"),
-            ("bounds", "bounds"),
-            ("opt_solver", "opt_solver"),
-            ("opt_solver.init_solutions", "init_solutions"),
-            (
-                "opt_solver.run.stopping_criteria.maxevaluation",
-                "maxevaluation",
-            ),
-            ("opt_solver.method.name", "name"),
-            ("opt_solver.method.local_options.solver", "solver"),
-            ("opt_solver.method.local_options.evalmax", "evalmax"),
-            ("opt_solver.method.local_options.n1", "n1"),
-            ("opt_solver.method.local_options.n2", "n2"),
-            ("opt_solver.method.local_options.balance", "balance"),
-            (
-                "opt_solver.parallelization.evals_threshold",
-                "evals_threshold",
-            ),
+        for path in [
+            "problem",
+            "problem.ode_expr",
+            "problem.cvodes_tolerances",
+            "problem.bounds",
+            "problem.init_solutions",
+            "opt_solver",
+            "opt_solver.run.stopping_criteria.maxevaluation",
+            "opt_solver.method.global_search",
+            "opt_solver.method.global_search.solver",
+            "opt_solver.method.local_options.solver",
+            "opt_solver.method.local_options.evalmax",
+            "opt_solver.method.local_options.n1",
+            "opt_solver.method.local_options.n2",
+            "opt_solver.method.local_options.balance",
         ] {
+            let key = path.rsplit('.').next().unwrap();
             let e = err(edit(base(), path, None));
             assert!(
                 e.message.contains(&format!("missing field `{}`", key)),
@@ -1393,6 +1497,68 @@ mod tests {
                 e
             );
         }
+    }
+
+    #[test]
+    fn auto_is_the_same_as_leaving_the_key_out() {
+        let g = "opt_solver.method.global_search";
+        let p = "opt_solver.parallelization";
+        let mut auto = base();
+        let mut absent = base();
+        for path in [
+            format!("{}.dim_pop", g),
+            format!("{}.ndiverse", g),
+            format!("{}.combination", g),
+            format!("{}.n_stuck", g),
+            format!("{}.nstuck_solution", g),
+            format!("{}.prob_bound", g),
+            format!("{}.name", p),
+            format!("{}.reception_threshold", p),
+            format!("{}.evals_threshold", p),
+            format!("{}.mult_num_sendSol", p),
+            format!("{}.minimum_num_sendSol", p),
+            format!("{}.migration_max_time", p),
+        ] {
+            auto = edit(auto, &path, Some(json!("auto")));
+            absent = edit(absent, &path, None);
+            assert_err(edit(base(), &path, Some(json!("default"))), &path, "auto");
+        }
+        let conf = load(&auto).unwrap();
+        assert_eq!(conf, load(&absent).unwrap());
+
+        let (c, _storage) = crate::sacess_conf::build(&conf);
+        assert_eq!((c.dim_ref, c.ndiverse, c.combination), (-1, -1, -1));
+        assert_eq!((c.n_stuck, c.nstuck_solution, c.prob_bound), (-1, -1, -1.0));
+        assert_eq!((c.has_parallelization, c.par_type), (1, 0));
+        assert_eq!((c.reception_threshold, c.evals_threshold), (1, 1));
+        assert_eq!((c.mult_num_send_sol, c.minimum_num_send_sol), (10, 20));
+        assert_eq!(c.migration_max_time, 10.0);
+    }
+
+    #[test]
+    fn written_values_reach_sacess() {
+        let doc = edit(
+            base(),
+            "opt_solver.method.global_search",
+            Some(
+                json!({ "solver": "SaCeSS", "dim_pop": 8, "ndiverse": 50, "combination": 2,
+                         "n_stuck": 3, "nstuck_solution": 4, "prob_bound": 0.5 }),
+            ),
+        );
+        let (c, _storage) = crate::sacess_conf::build(&load(&doc).unwrap());
+        assert_eq!((c.method, c.local_search, c.dim), (1, 1, 4));
+        assert_eq!((c.dim_ref, c.ndiverse, c.combination), (8, 50, 2));
+        assert_eq!((c.n_stuck, c.nstuck_solution, c.prob_bound), (3, 4, 0.5));
+        assert_eq!(c.evals_threshold, 1000);
+    }
+
+    #[test]
+    fn without_local_options_there_is_no_local_search() {
+        let conf = load(&edit(base(), "opt_solver.method.local_options", None)).unwrap();
+        let (c, _storage) = crate::sacess_conf::build(&conf);
+        assert_eq!(c.local_search, 0);
+        assert!(c.solver.is_null() && c.finish.is_null());
+        assert_eq!((c.n1, c.n2, c.evalmax), (-1, -1, -1));
     }
 
     #[test]
@@ -1408,6 +1574,8 @@ mod tests {
                 .opt_solver
                 .method
                 .local_options
+                .as_ref()
+                .unwrap()
                 .evalmax(),
             400
         );
@@ -1461,8 +1629,12 @@ mod tests {
             "exactly representable",
         );
         assert_err(
-            edit(base(), "ode_expr.y_count", Some(json!(2.0001))),
-            "ode_expr.y_count",
+            edit(
+                base(),
+                "opt_solver.method.global_search.dim_pop",
+                Some(json!(8.5)),
+            ),
+            "opt_solver.method.global_search.dim_pop",
             "integral",
         );
     }
@@ -1470,7 +1642,7 @@ mod tests {
     #[test]
     fn syntax_errors_carry_line_and_column() {
         let e =
-            parse_str::<CuqdynConfigRs>("t.json", "{\n  \"name\": \"x\",\n  oops\n}").unwrap_err();
+            parse_str::<CuqdynConfigRs>("t.json", "{\n  \"problem\": {\n  oops\n}").unwrap_err();
         assert!(e.message.contains("line 3"), "{}", e);
         let e = parse_str::<CuqdynConfigRs>("t.json", &format!("{} {{}}", BASE)).unwrap_err();
         assert!(e.message.contains("trailing"), "{}", e);
@@ -1479,29 +1651,39 @@ mod tests {
     // Validation rules, one test each.
 
     #[test]
-    fn counts_must_be_positive() {
-        assert_err(
-            edit(base(), "ode_expr.y_count", Some(json!(0))),
-            "ode_expr.y_count",
-            "> 0",
+    fn counts_come_from_the_equations_and_the_bounds() {
+        let conf = load(&base()).unwrap();
+        assert_eq!((conf.y_count(), conf.p_count()), (2, 4));
+        let conf = CuqdynConfigRs::nfkb();
+        assert_eq!((conf.y_count(), conf.p_count()), (15, 29));
+
+        // A fifth parameter exists as soon as it has bounds.
+        let mut doc = edit(
+            base(),
+            "problem.ode_expr",
+            Some(json!(["p0 * y0", "p4 * y1"])),
         );
-        assert_err(
-            edit(base(), "ode_expr.p_count", Some(json!(-1))),
-            "ode_expr.p_count",
-            "> 0",
-        );
+        assert_err(doc.clone(), "problem.ode_expr[1]", "only p0 to p3");
+        doc["problem"]["bounds"] = json!({ "lb": vec![0; 5], "ub": vec![1; 5] });
+        doc["problem"]["init_solutions"] = json!([vec![0.5; 5]]);
+        load(&doc).unwrap();
     }
 
     #[test]
-    fn equations_match_y_count() {
+    fn equations_give_the_number_of_states() {
         assert_err(
-            edit(base(), "ode_expr.expr", Some(json!(["p0 * y0"]))),
-            "ode_expr.expr",
-            "1 equations for y_count 2",
+            edit(base(), "problem.ode_expr", Some(json!(["p0 * y0"]))),
+            "problem.cvodes_tolerances.atol",
+            "2 value(s), but the model has 1 state(s)",
         );
         assert_err(
-            edit(base(), "ode_expr.expr", Some(json!(["p0 * y0", "  "]))),
-            "ode_expr.expr[1]",
+            edit(base(), "problem.ode_expr", Some(json!([]))),
+            "problem.ode_expr",
+            "empty",
+        );
+        assert_err(
+            edit(base(), "problem.ode_expr", Some(json!(["p0 * y0", "  "]))),
+            "problem.ode_expr[1]",
             "empty",
         );
     }
@@ -1511,14 +1693,20 @@ mod tests {
         assert_err(
             edit(
                 base(),
-                "ode_expr.expr",
+                "problem.ode_expr",
                 Some(json!(["lotka-volterra", "p0"])),
             ),
-            "ode_expr.expr[0]",
+            "problem.ode_expr[0]",
             "only string",
         );
-        let doc = edit(base(), "ode_expr.expr", Some(json!(["nfkb"])));
-        assert_err(doc, "ode_expr", "y_count 15 and p_count 29");
+        let doc = edit(base(), "problem.ode_expr", Some(json!(["nfkb"])));
+        assert_err(doc.clone(), "problem.cvodes_tolerances.atol", "15 state(s)");
+        let doc = edit(
+            doc,
+            "problem.cvodes_tolerances.atol",
+            Some(json!(vec![1e-8; 15])),
+        );
+        assert_err(doc, "problem.bounds", "\"nfkb\" has 29");
     }
 
     #[test]
@@ -1526,10 +1714,10 @@ mod tests {
         assert_err(
             edit(
                 base(),
-                "ode_expr.expr",
+                "problem.ode_expr",
                 Some(json!(["p0 * y0", "p0 * * y1"])),
             ),
-            "ode_expr.expr[1]",
+            "problem.ode_expr[1]",
             "unexpected character",
         );
     }
@@ -1565,8 +1753,8 @@ mod tests {
             ("p0 * \u{3b1}", "unexpected character"),
         ] {
             assert_err(
-                edit(base(), "ode_expr.expr", Some(json!(["p0 * y0", expr]))),
-                "ode_expr.expr[1]",
+                edit(base(), "problem.ode_expr", Some(json!(["p0 * y0", expr]))),
+                "problem.ode_expr[1]",
                 reason,
             );
         }
@@ -1582,7 +1770,7 @@ mod tests {
             ".5 * y0 - 2. * p1",
             "0",
         ] {
-            let doc = edit(base(), "ode_expr.expr", Some(json!(["p0 * y0", expr])));
+            let doc = edit(base(), "problem.ode_expr", Some(json!(["p0 * y0", expr])));
             if let Err(e) = load(&doc) {
                 panic!("{}: {}", expr, e);
             }
@@ -1592,67 +1780,86 @@ mod tests {
     #[test]
     fn equation_indices_have_a_limit() {
         let mut doc = base();
-        doc["ode_expr"]["p_count"] = json!(300);
-        doc["ode_expr"]["expr"] = json!(["p255 * y0", "p256 * y1"]);
-        doc["bounds"] = json!({ "lb": vec![0.1; 300], "ub": vec![1.0; 300] });
-        doc["opt_solver"]["init_solutions"] = json!([vec![0.5; 300]]);
-        assert_err(doc, "ode_expr.expr[1]", "indices up to 255");
+        doc["problem"]["ode_expr"] = json!(["p255 * y0", "p256 * y1"]);
+        doc["problem"]["bounds"] = json!({ "lb": vec![0.1; 300], "ub": vec![1.0; 300] });
+        doc["problem"]["init_solutions"] = json!([vec![0.5; 300]]);
+        assert_err(doc, "problem.ode_expr[1]", "indices up to 255");
     }
 
     #[test]
     fn nul_bytes_are_rejected() {
         assert_err(
-            edit(base(), "ode_expr.expr", Some(json!(["p0 * y0", "p1\u{0}"]))),
-            "ode_expr.expr[1]",
+            edit(
+                base(),
+                "problem.ode_expr",
+                Some(json!(["p0 * y0", "p1\u{0}"])),
+            ),
+            "problem.ode_expr[1]",
             "NUL",
         );
     }
 
     #[test]
-    fn atol_and_y0_match_y_count() {
+    fn atol_and_y0_match_the_states() {
         assert_err(
-            edit(base(), "tolerances.atol", Some(json!([1e-8]))),
-            "tolerances.atol",
-            "y_count 2",
+            edit(
+                base(),
+                "problem.cvodes_tolerances.atol",
+                Some(json!([1e-8])),
+            ),
+            "problem.cvodes_tolerances.atol",
+            "2 state(s)",
         );
         assert_err(
-            edit(base(), "y0", Some(json!([1, 2, 3]))),
-            "y0",
-            "y_count 2",
+            edit(base(), "problem.y0", Some(json!([1, 2, 3]))),
+            "problem.y0",
+            "2 state(s)",
         );
     }
 
     #[test]
     fn time_scaling_and_alp_ranges() {
         assert_err(
-            edit(base(), "time_scaling", Some(json!(0))),
-            "time_scaling",
+            edit(base(), "cuqdyn-c_options.time_scaling", Some(json!(0))),
+            "cuqdyn-c_options.time_scaling",
             "> 0",
         );
         assert_err(
-            edit(base(), "alp", Some(json!(0.5))),
-            "alp",
+            edit(base(), "cuqdyn-c_options.alp", Some(json!(0.5))),
+            "cuqdyn-c_options.alp",
             "0 < alp < 0.5",
         );
-        assert_err(edit(base(), "alp", Some(json!(0))), "alp", "0 < alp < 0.5");
+        assert_err(
+            edit(base(), "cuqdyn-c_options.alp", Some(json!(0))),
+            "cuqdyn-c_options.alp",
+            "0 < alp < 0.5",
+        );
     }
 
     #[test]
     fn known_sigma_needs_positive_finite_sigma() {
-        assert_err(edit(base(), "cost.sigma", None), "cost.sigma", "required");
         assert_err(
-            edit(base(), "cost.sigma", Some(json!([]))),
-            "cost.sigma",
+            edit(base(), "cuqdyn-c_options.cost.sigma", None),
+            "cuqdyn-c_options.cost.sigma",
+            "required",
+        );
+        assert_err(
+            edit(base(), "cuqdyn-c_options.cost.sigma", Some(json!([]))),
+            "cuqdyn-c_options.cost.sigma",
             "empty",
         );
         assert_err(
-            edit(base(), "cost.sigma", Some(json!([0.0]))),
-            "cost.sigma[0]",
+            edit(base(), "cuqdyn-c_options.cost.sigma", Some(json!([0.0]))),
+            "cuqdyn-c_options.cost.sigma[0]",
             "> 0",
         );
         assert_err(
-            edit(base(), "cost.sigma", Some(json!([1.0, -2.0]))),
-            "cost.sigma[1]",
+            edit(
+                base(),
+                "cuqdyn-c_options.cost.sigma",
+                Some(json!([1.0, -2.0])),
+            ),
+            "cuqdyn-c_options.cost.sigma[1]",
             "> 0",
         );
     }
@@ -1661,19 +1868,23 @@ mod tests {
     fn state_weights_need_weights() {
         let doc = edit(
             base(),
-            "cost",
+            "cuqdyn-c_options.cost",
             Some(json!({ "residual_model": "state_weights" })),
         );
-        assert_err(doc, "cost.observed_state_weights", "required");
+        assert_err(
+            doc,
+            "cuqdyn-c_options.cost.observed_state_weights",
+            "required",
+        );
         let doc = edit(
             base(),
-            "cost",
+            "cuqdyn-c_options.cost",
             Some(json!({ "residual_model": "state_weights", "observed_state_weights": [] })),
         );
-        assert_err(doc, "cost.observed_state_weights", "empty");
+        assert_err(doc, "cuqdyn-c_options.cost.observed_state_weights", "empty");
         let doc = edit(
             base(),
-            "cost",
+            "cuqdyn-c_options.cost",
             Some(json!({ "residual_model": "state_weights", "observed_state_weights": [2.0] })),
         );
         load(&doc).unwrap();
@@ -1683,7 +1894,7 @@ mod tests {
     fn unused_vectors_are_accepted() {
         let doc = edit(
             base(),
-            "cost",
+            "cuqdyn-c_options.cost",
             Some(
                 json!({ "residual_model": "none", "sigma": [1.0], "observed_state_weights": [1.0] }),
             ),
@@ -1692,20 +1903,24 @@ mod tests {
     }
 
     #[test]
-    fn bounds_match_p_count_and_are_ordered() {
+    fn bounds_agree_and_are_ordered() {
         assert_err(
-            edit(base(), "bounds.lb", Some(json!([0, 0, 0]))),
-            "bounds.lb",
-            "p_count 4",
+            edit(base(), "problem.bounds.ub", Some(json!([1, 1, 1, 1, 1]))),
+            "problem.bounds.ub",
+            "5 value(s), but lb has 4",
         );
         assert_err(
-            edit(base(), "bounds.ub", Some(json!([1, 1, 1, 1, 1]))),
-            "bounds.ub",
-            "p_count 4",
+            edit(
+                base(),
+                "problem.bounds",
+                Some(json!({ "lb": [], "ub": [] })),
+            ),
+            "problem.bounds.lb",
+            "empty",
         );
         assert_err(
-            edit(base(), "bounds.lb.2", Some(json!(0.5))),
-            "bounds.lb[2]",
+            edit(base(), "problem.bounds.lb.2", Some(json!(0.5))),
+            "problem.bounds.lb[2]",
             "greater than ub",
         );
     }
@@ -1728,31 +1943,18 @@ mod tests {
             Some(json!(0)),
         );
         assert_err(doc, "opt_solver.run.output", "requires verbose 1");
-        assert_err(
-            edit(base(), "opt_solver.run.local_search", Some(json!(0))),
-            "opt_solver.run.local_search",
-            "must be 1",
-        );
     }
 
     #[test]
     fn run_defaults() {
         let mut doc = base();
-        for k in ["log_scale", "output", "verbose", "local_search"] {
+        for k in ["log_scale", "output", "verbose"] {
             doc = edit(doc, &format!("opt_solver.run.{}", k), None);
         }
         doc = edit(doc, "opt_solver.run.stopping_criteria.maxtime", None);
         let conf = load(&doc).unwrap();
         let run = conf.opt_solver().run();
-        assert_eq!(
-            (
-                *run.log_scale(),
-                *run.output(),
-                *run.verbose(),
-                *run.local_search()
-            ),
-            (1, 0, 0, 1)
-        );
+        assert_eq!((*run.log_scale(), *run.output(), *run.verbose()), (1, 0, 0));
         assert_eq!(*run.stopping_criteria().maxtime(), -1.0);
         assert_eq!(*run.stopping_criteria().vtr(), f64::MIN);
     }
@@ -1795,35 +1997,39 @@ mod tests {
         assert_err(
             edit(
                 base(),
-                "opt_solver.method.name",
+                "opt_solver.method.global_search.solver",
                 Some(json!("ScatterSearch")),
             ),
-            "opt_solver.method.name",
+            "opt_solver.method.global_search.solver",
             "unknown variant",
         );
         let conf = load(&edit(
             base(),
-            "opt_solver.method.name",
+            "opt_solver.method.global_search.solver",
             Some(json!("SaCeSS")),
         ))
         .unwrap();
-        assert_eq!(*conf.opt_solver().method().name(), MethodName::SaCess);
+        assert_eq!(
+            *conf.opt_solver().method().global_search().solver(),
+            GlobalSolver::SaCess
+        );
     }
 
     #[test]
-    fn combination_is_1_or_2() {
-        let p = "opt_solver.method.global_options";
-        assert_err(
-            edit(base(), p, Some(json!({ "combination": 3 }))),
-            &format!("{}.combination", p),
-            "1 or 2",
-        );
-        load(&edit(
-            base(),
-            p,
-            Some(json!({ "combination": 2, "dim_ref": 5 })),
-        ))
-        .unwrap();
+    fn global_search_ranges() {
+        let g = "opt_solver.method.global_search";
+        for (key, v, needle) in [
+            ("dim_pop", json!(2), ">= 3"),
+            ("dim_pop", json!(-1), "auto"),
+            ("ndiverse", json!(0), ">= 1"),
+            ("n_stuck", json!(-1), ">= 0"),
+            ("nstuck_solution", json!(-1), ">= 0"),
+            ("combination", json!(3), "1, 2 or"),
+            ("prob_bound", json!(1.5), "between 0 and 1"),
+        ] {
+            let path = format!("{}.{}", g, key);
+            assert_err(edit(base(), &path, Some(v)), &path, needle);
+        }
     }
 
     #[test]
@@ -1904,12 +2110,12 @@ mod tests {
 
     #[test]
     fn init_solutions_rules() {
-        let p = "opt_solver.init_solutions";
+        let p = "problem.init_solutions";
         assert_err(edit(base(), p, Some(json!([]))), p, "at least one");
         assert_err(
             edit(base(), p, Some(json!([[0.4, 0.016, 0.016]]))),
             &format!("{}[0]", p),
-            "p_count 4",
+            "4 parameter(s)",
         );
         assert_err(
             edit(base(), p, Some(json!([[0.4, 0.016, 0.016, 2.0]]))),
@@ -1921,7 +2127,11 @@ mod tests {
         let two = json!([[0.4, 0.016, 0.016, 0.4], [0.5, 0.02, 0.02, 0.5]]);
         load(&edit(base(), p, Some(two.clone()))).unwrap();
         assert_err(
-            edit(edit(base(), p, Some(two)), "time_scaling", Some(json!(0.5))),
+            edit(
+                edit(base(), p, Some(two)),
+                "cuqdyn-c_options.time_scaling",
+                Some(json!(0.5)),
+            ),
             p,
             "only one point",
         );
@@ -1959,20 +2169,22 @@ mod tests {
         for name in &names {
             let conf = CuqdynConfigRs::from_files(&example(name, "ess_cuqdyn.json"), None)
                 .unwrap_or_else(|e| panic!("{}", e));
-            assert_eq!(conf.name(), name);
-            assert_eq!(*conf.opt_solver().method().name(), MethodName::EssSeq);
-            let expr = conf.ode_expr().expr();
-            if expr.len() == 1 && CompiledModel::from_identifier(&expr[0]).is_some() {
-                assert!(["nfkb", "lotka-volterra", "alpha-pinene"].contains(&expr[0].as_str()));
-            } else {
-                assert_eq!(expr.len(), *conf.ode_expr().y_count() as usize, "{}", name);
-            }
+            assert_eq!(conf.problem().name(), name);
+            assert_eq!(
+                *conf.opt_solver().method().global_search().solver(),
+                GlobalSolver::EssSeq
+            );
+            assert!(conf.opt_solver().parallelization().is_none(), "{}", name);
 
             // The two files of an example only differ in the solver.
             let mut sacess = CuqdynConfigRs::from_files(&example(name, "sacess_cuqdyn.json"), None)
                 .unwrap_or_else(|e| panic!("{}", e));
-            assert_eq!(*sacess.opt_solver().method().name(), MethodName::SaCess);
-            sacess.description = conf.description.clone();
+            assert_eq!(
+                *sacess.opt_solver().method().global_search().solver(),
+                GlobalSolver::SaCess
+            );
+            assert!(sacess.opt_solver().parallelization().is_some(), "{}", name);
+            sacess.problem.description = conf.problem.description.clone();
             sacess.opt_solver = conf.opt_solver.clone();
             assert_eq!(sacess, conf, "{}", name);
         }
@@ -1987,7 +2199,7 @@ mod tests {
             ("nfkb-partobs", "nfkb"),
         ] {
             let conf = CuqdynConfigRs::from_files(&example(name, "ess_cuqdyn.json"), None).unwrap();
-            assert_eq!(conf.ode_expr().expr(), &vec![id.to_string()], "{}", name);
+            assert_eq!(conf.problem().ode_expr(), &vec![id.to_string()], "{}", name);
         }
     }
 
@@ -2050,7 +2262,7 @@ mod tests {
         let conf =
             CuqdynConfigRs::from_files(&example("nfkb-partobs", "ess_cuqdyn.json"), None).unwrap();
         assert_eq!(
-            conf.cost().sigma().as_ref().unwrap()[0].to_bits(),
+            conf.options().cost().sigma().as_ref().unwrap()[0].to_bits(),
             tok.parse::<f64>().unwrap().to_bits()
         );
     }
@@ -2067,28 +2279,27 @@ mod tests {
 
     fn solver_part(doc: &Value) -> Value {
         json!({ "name": "ignored", "description": "ignored",
-                "bounds": doc["bounds"].clone(), "opt_solver": doc["opt_solver"].clone() })
+                "opt_solver": doc["opt_solver"].clone() })
     }
 
     #[test]
-    fn solver_file_replaces_both_blocks() {
+    fn solver_file_replaces_the_solver_only() {
         let c = write_tmp("merge-c.json", BASE);
         let other = edit(
-            edit(base(), "opt_solver.method.name", Some(json!("SaCeSS"))),
-            "bounds.ub.0",
-            Some(json!(2.0)),
+            base(),
+            "opt_solver.method.global_search.solver",
+            Some(json!("SaCeSS")),
         );
         let s = write_tmp("merge-s.json", &solver_part(&other).to_string());
         let merged = CuqdynConfigRs::from_files(&c, Some(&s)).unwrap();
-        assert_eq!(merged.name(), "test");
-        assert_eq!(*merged.opt_solver().method().name(), MethodName::SaCess);
-        assert_eq!(merged.bounds().ub()[0], 2.0);
+        assert_eq!(merged.problem().name(), "test");
+        assert_eq!(
+            *merged.opt_solver().method().global_search().solver(),
+            GlobalSolver::SaCess
+        );
 
         // Same values in one file give the same config.
-        let single = write_tmp(
-            "merge-single.json",
-            &edit(other, "name", Some(json!("test"))).to_string(),
-        );
+        let single = write_tmp("merge-single.json", &other.to_string());
         assert_eq!(CuqdynConfigRs::from_files(&single, None).unwrap(), merged);
     }
 
@@ -2103,15 +2314,11 @@ mod tests {
     #[test]
     fn merge_errors_name_both_files() {
         let c = write_tmp("both-c.json", BASE);
-        let other = edit(
-            base(),
-            "bounds",
-            Some(json!({ "lb": [0, 0], "ub": [1, 1] })),
-        );
+        let other = edit(base(), "opt_solver.run.log_scale", Some(json!(2)));
         let s = write_tmp("both-s.json", &solver_part(&other).to_string());
         let e = CuqdynConfigRs::from_files(&c, Some(&s)).unwrap_err();
         assert_eq!(e.file, format!("{} + {}", c, s));
-        assert_eq!(e.path, "bounds.lb");
+        assert_eq!(e.path, "opt_solver.run.log_scale");
     }
 
     #[test]

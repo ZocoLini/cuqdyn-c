@@ -24,7 +24,7 @@ typedef struct SacessConf
     int log_scale;
     int output;
     int verbose;
-    int local_search;
+    int local_search; /* 0: no local solver, and solver is NULL */
     double maxevaluation;
     double maxtime; /* seconds, or -1 */
     double vtr;
@@ -37,7 +37,7 @@ typedef struct SacessConf
     int ndiverse;
     int combination;
     int n_stuck;
-    const char *solver;
+    const char *solver; /* NULL without local search */
     const char *finish; /* NULL when absent */
     long evalmax;
     int tol;

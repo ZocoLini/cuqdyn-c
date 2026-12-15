@@ -5,13 +5,17 @@
     config_xml2json.py --cuqdyn cuqdyn.xml --sacess sacess-mpi.xml -o sacess_cuqdyn.json
 
 With both files it writes a complete configuration. With --sacess alone it
-writes a solver-only file, the kind passed to the CLI with -s.
+writes a solver-only file, the kind passed to the CLI with -s, which has no
+place for the bounds and the initial points of the XML.
 
 Values are copied, never tuned. Every number keeps the token written in the
 XML, so the JSON reads to the same double. Keys that sacess read with atoi
 must be plain integers; anything the JSON would read differently (1e3, 2.5) is
 refused with both readings. Whatever has no place in the JSON format is
-refused rather than dropped. The XML comments end up in "description".
+refused rather than dropped. The exceptions are the parallelization block of a
+sequential method, which nothing reads, and y_count, p_count and dim, which are
+checked here and then follow from the equations and the bounds. The XML comments
+end up in "description".
 
 Standard library only, and Python 3.6 compatible.
 """
@@ -30,6 +34,15 @@ PARAMETERIZATIONS = ("natural", "log")
 LOCAL_SOLVERS = ("dhc", "nl2sol.dn2fb")
 METHODS = {"ScatterSearch": "eSS_seq", "saCeSS": "SaCeSS"}
 PARALLELIZATIONS = ("cooperative", "island")
+
+# What "auto" means for the parallelization keys (AUTO_* in config.rs).
+AUTO_PARALLELIZATION = {
+    "reception_threshold": 1,
+    "evals_threshold": 1,
+    "mult_num_sendSol": 10,
+    "minimum_num_sendSol": 20,
+    "migration_max_time": 10,
+}
 
 # Keys of the sacess XML that have no place in the JSON format. They are
 # accepted only when absent or "default".
@@ -208,7 +221,8 @@ def convert_cuqdyn(path, raw):
         root.tagName,
         ("tolerances", "ode_expr", "time_scaling", "y0", "alp", "cost", "fim"),
     )
-    out = []
+    problem = {}
+    options = []
 
     tol = child(root, "tolerances")
     if tol is None:
@@ -219,15 +233,10 @@ def convert_cuqdyn(path, raw):
     atol = child_text(tol, "atol", tp)
     if rtol is None or atol is None:
         fail(where, "<tolerances> needs <rtol> and <atol>")
-    out.append(
-        (
-            "tolerances",
-            [
-                ("rtol", json_number(rtol, "tolerances.rtol")),
-                ("atol", number_list(atol, "tolerances.atol")),
-            ],
-        )
-    )
+    problem["cvodes_tolerances"] = [
+        ("rtol", json_number(rtol, "tolerances.rtol")),
+        ("atol", number_list(atol, "tolerances.atol")),
+    ]
 
     ode = child(root, "ode_expr")
     if ode is None:
@@ -248,26 +257,18 @@ def convert_cuqdyn(path, raw):
     lines = [line.strip() for line in text_of(ode, "ode_expr").splitlines()]
     if not lines or any(line == "" for line in lines):
         fail("ode_expr", "empty line in the equations")
-    out.append(
-        (
-            "ode_expr",
-            [
-                ("y_count", json_integer(y_count, "ode_expr.y_count")),
-                ("p_count", json_integer(p_count, "ode_expr.p_count")),
-                ("expr", lines),
-            ],
-        )
-    )
+    # A single line may also be the name of a compiled model.
+    if len(lines) not in (1, int(json_integer(y_count, "ode_expr.y_count").token)):
+        fail("ode_expr", "{} equations for y_count {}".format(len(lines), y_count))
+    p_count = int(json_integer(p_count, "ode_expr.p_count").token)
+    problem["ode_expr"] = lines
 
-    ts = child_text(root, "time_scaling", root.tagName)
-    if ts is not None:
-        out.append(("time_scaling", json_number(ts, "time_scaling")))
     y0 = child_text(root, "y0", root.tagName)
     if y0 is not None:
-        out.append(("y0", number_list(y0, "y0")))
+        problem["y0"] = number_list(y0, "y0")
     alp = child_text(root, "alp", root.tagName)
     if alp is not None:
-        out.append(("alp", json_number(alp, "alp")))
+        options.append(("alp", json_number(alp, "alp")))
 
     cost = child(root, "cost")
     if cost is not None:
@@ -311,7 +312,7 @@ def convert_cuqdyn(path, raw):
                     number_list(weights, "cost.observed_state_weights"),
                 )
             )
-        out.append(("cost", items))
+        options.append(("cost", items))
 
     fim = child(root, "fim")
     if fim is not None:
@@ -336,9 +337,13 @@ def convert_cuqdyn(path, raw):
             v = child_text(fim, key, fp)
             if v is not None:
                 items.append((key, json_number(v, "fim." + key)))
-        out.append(("fim", items))
+        options.append(("fim", items))
 
-    return out, int(p_count)
+    ts = child_text(root, "time_scaling", root.tagName)
+    if ts is not None:
+        options.append(("time_scaling", json_number(ts, "time_scaling")))
+
+    return problem, options, p_count
 
 
 # --- sacess XML -----------------------------------------------------------------
@@ -376,134 +381,7 @@ def optional_num(items, node, name, path, key):
         items.append((key, json_number(v, key)))
 
 
-def convert_sacess(path, raw, p_count):
-    doc = minidom.parseString(raw)
-    root = doc.documentElement
-    r = root.tagName
-    check_unique_children(root, r, repeatable=("point",))
-    check_known_children(root, r, ("run", "method", "parallelization", "problem"))
-
-    # run
-    run = child(root, "run")
-    if run is None:
-        fail(r, "missing <run>")
-    rp = r + "/run"
-    check_known_children(
-        run,
-        rp,
-        (
-            "typebench",
-            "id",
-            "log_scale",
-            "output",
-            "verbose",
-            "local_search",
-            "maxtime",
-            "stopping_criteria",
-        ),
-    )
-    typebench = child_text(run, "typebench", rp)
-    if typebench != "customized":
-        fail(rp + "/typebench", "must be customized, got {!r}".format(typebench))
-    rid = child_text(run, "id", rp)
-    if rid is None or not INT_RE.match(rid) or int(rid) != 0:
-        fail(rp + "/id", "must be 0, got {!r}".format(rid))
-    if not is_default(child_text(run, "maxtime", rp)):
-        fail(rp + "/maxtime", "not supported; sacess always overwrote it")
-    run_items = []
-    for name in ("log_scale", "output", "verbose", "local_search"):
-        v = child_text(run, name, rp)
-        if v is None:
-            fail(rp + "/" + name, "missing (sacess exits without it)")
-        num = json_integer(v, "opt_solver.run." + name)
-        if name == "output":
-            # One config per example: output 1 under MPI makes every rank
-            # append to the same convergence file, so it is opt-in now.
-            num = Num("0")
-        run_items.append((name, num))
-    stc = child(run, "stopping_criteria")
-    if stc is None:
-        fail(rp, "missing <stopping_criteria>")
-    sp = rp + "/stopping_criteria"
-    check_known_children(stc, sp, ("maxevaluation", "maxtime", "vtr"))
-    stop_items = []
-    me = require(stc, "maxevaluation", sp, "nothing: it exits")
-    stop_items.append(
-        (
-            "maxevaluation",
-            json_number(me, "opt_solver.run.stopping_criteria.maxevaluation"),
-        )
-    )
-    mt = child_text(stc, "maxtime", sp)
-    if mt == "default":
-        # This key never had a "default": the reader read it as 0 seconds, which
-        # stops at the first time check.
-        fail(
-            sp + "/maxtime",
-            "'default' was read as 0 and stops at once; remove the key for no limit",
-        )
-    if mt is not None:
-        stop_items.append(
-            ("maxtime", json_number(mt, "opt_solver.run.stopping_criteria.maxtime"))
-        )
-    # The XML reader required <vtr>; the JSON one does without it and then never
-    # stops on it, so leave it out rather than guess.
-    vtr = child_text(stc, "vtr", sp)
-    if vtr is not None:
-        stop_items.append(
-            ("vtr", json_number(vtr, "opt_solver.run.stopping_criteria.vtr"))
-        )
-    run_items.append(("stopping_criteria", stop_items))
-
-    # method
-    method = child(root, "method")
-    if method is None:
-        fail(r, "missing <method>")
-    mp = r + "/method"
-    xml_name = method.getAttribute("name")
-    if xml_name not in METHODS:
-        fail(
-            mp,
-            "method {!r} cannot be converted; only ScatterSearch and saCeSS "
-            "are supported".format(xml_name),
-        )
-    check_known_children(
-        method, mp, ("user_options", "global_options", "local_options")
-    )
-    method_items = [("name", METHODS[xml_name])]
-
-    uo = child(method, "user_options")
-    if uo is not None:
-        up = mp + "/user_options"
-        check_known_children(
-            uo, up, DROPPED_USER_OPTIONS + ("prob_bound", "nstuck_solution")
-        )
-        reject_non_default(uo, DROPPED_USER_OPTIONS, up)
-        items = []
-        k = "opt_solver.method.user_options."
-        optional_num(items, uo, "prob_bound", up, k + "prob_bound")
-        optional_int(items, uo, "nstuck_solution", up, k + "nstuck_solution")
-        if items:
-            method_items.append(
-                ("user_options", [(n.rsplit(".", 1)[1], v) for n, v in items])
-            )
-
-    go = child(method, "global_options")
-    if go is not None:
-        gp = mp + "/global_options"
-        kept = ("dim_ref", "ndiverse", "combination", "n_stuck")
-        check_known_children(go, gp, DROPPED_GLOBAL_OPTIONS + kept)
-        reject_non_default(go, DROPPED_GLOBAL_OPTIONS, gp)
-        items = []
-        for name in kept:
-            optional_int(
-                items, go, name, gp, "opt_solver.method.global_options." + name
-            )
-        if items:
-            method_items.append(
-                ("global_options", [(n.rsplit(".", 1)[1], v) for n, v in items])
-            )
-
+def convert_local_options(method, mp):
     lo = child(method, "local_options")
     if lo is None:
         fail(
@@ -555,9 +433,144 @@ def convert_sacess(path, raw, p_count):
             )
         local_items.append(("finish", finish))
     optional_int(local_items, lo, "bestx", lp, k + "bestx")
-    method_items.append(
-        ("local_options", [(n.rsplit(".", 1)[-1], v) for n, v in local_items])
+    return [(n.rsplit(".", 1)[-1], v) for n, v in local_items]
+
+
+def is_auto(name, value):
+    auto = AUTO_PARALLELIZATION.get(name)
+    return auto is not None and float(value.token) == auto
+
+
+def convert_sacess(path, raw, p_count):
+    doc = minidom.parseString(raw)
+    root = doc.documentElement
+    r = root.tagName
+    check_unique_children(root, r, repeatable=("point",))
+    check_known_children(root, r, ("run", "method", "parallelization", "problem"))
+
+    # run
+    run = child(root, "run")
+    if run is None:
+        fail(r, "missing <run>")
+    rp = r + "/run"
+    check_known_children(
+        run,
+        rp,
+        (
+            "typebench",
+            "id",
+            "log_scale",
+            "output",
+            "verbose",
+            "local_search",
+            "maxtime",
+            "stopping_criteria",
+        ),
     )
+    typebench = child_text(run, "typebench", rp)
+    if typebench != "customized":
+        fail(rp + "/typebench", "must be customized, got {!r}".format(typebench))
+    rid = child_text(run, "id", rp)
+    if rid is None or not INT_RE.match(rid) or int(rid) != 0:
+        fail(rp + "/id", "must be 0, got {!r}".format(rid))
+    if not is_default(child_text(run, "maxtime", rp)):
+        fail(rp + "/maxtime", "not supported; sacess always overwrote it")
+    run_items = []
+    for name in ("log_scale", "output", "verbose", "local_search"):
+        v = child_text(run, name, rp)
+        if v is None:
+            fail(rp + "/" + name, "missing (sacess exits without it)")
+        num = json_integer(v, "opt_solver.run." + name)
+        if name == "output":
+            # One config per example: output 1 under MPI makes every rank
+            # append to the same convergence file, so it is opt-in now.
+            num = Num("0")
+        if name == "local_search":
+            # In JSON there is a local search when there are local_options.
+            if num.token not in ("0", "1"):
+                fail(rp + "/local_search", "must be 0 or 1, got {}".format(num.token))
+            local_search = num.token == "1"
+            continue
+        run_items.append((name, num))
+    stc = child(run, "stopping_criteria")
+    if stc is None:
+        fail(rp, "missing <stopping_criteria>")
+    sp = rp + "/stopping_criteria"
+    check_known_children(stc, sp, ("maxevaluation", "maxtime", "vtr"))
+    stop_items = []
+    me = require(stc, "maxevaluation", sp, "nothing: it exits")
+    stop_items.append(
+        (
+            "maxevaluation",
+            json_number(me, "opt_solver.run.stopping_criteria.maxevaluation"),
+        )
+    )
+    mt = child_text(stc, "maxtime", sp)
+    if mt == "default":
+        # This key never had a "default": the reader read it as 0 seconds, which
+        # stops at the first time check.
+        fail(
+            sp + "/maxtime",
+            "'default' was read as 0 and stops at once; remove the key for no limit",
+        )
+    if mt is not None:
+        stop_items.append(
+            ("maxtime", json_number(mt, "opt_solver.run.stopping_criteria.maxtime"))
+        )
+    # The XML reader required <vtr>; the JSON one does without it and then never
+    # stops on it, so leave it out rather than guess.
+    vtr = child_text(stc, "vtr", sp)
+    if vtr is not None:
+        stop_items.append(
+            ("vtr", json_number(vtr, "opt_solver.run.stopping_criteria.vtr"))
+        )
+    run_items.append(("stopping_criteria", stop_items))
+
+    # method
+    method = child(root, "method")
+    if method is None:
+        fail(r, "missing <method>")
+    mp = r + "/method"
+    xml_name = method.getAttribute("name")
+    if xml_name not in METHODS:
+        fail(
+            mp,
+            "method {!r} cannot be converted; only ScatterSearch and saCeSS "
+            "are supported".format(xml_name),
+        )
+    check_known_children(
+        method, mp, ("user_options", "global_options", "local_options")
+    )
+    solver_name = METHODS[xml_name]
+    search_items = [("solver", solver_name), ("dim_pop", "auto")]
+
+    uo = child(method, "user_options")
+    if uo is not None:
+        up = mp + "/user_options"
+        check_known_children(
+            uo, up, DROPPED_USER_OPTIONS + ("prob_bound", "nstuck_solution")
+        )
+        reject_non_default(uo, DROPPED_USER_OPTIONS, up)
+        optional_num(search_items, uo, "prob_bound", up, "prob_bound")
+        optional_int(search_items, uo, "nstuck_solution", up, "nstuck_solution")
+
+    go = child(method, "global_options")
+    if go is not None:
+        gp = mp + "/global_options"
+        kept = ("dim_ref", "ndiverse", "combination", "n_stuck")
+        check_known_children(go, gp, DROPPED_GLOBAL_OPTIONS + kept)
+        reject_non_default(go, DROPPED_GLOBAL_OPTIONS, gp)
+        for name in kept:
+            optional_int(search_items, go, name, gp, name)
+        for i, (name, v) in enumerate(search_items):
+            if name == "dim_ref":
+                search_items[1] = ("dim_pop", v)
+                del search_items[i]
+                break
+
+    method_items = [("global_search", search_items)]
+    if local_search:
+        method_items.append(("local_options", convert_local_options(method, mp)))
 
     solver_items = [("run", run_items), ("method", method_items)]
 
@@ -590,7 +603,9 @@ def convert_sacess(path, raw, p_count):
                 json_number(v, "opt_solver.parallelization.migration_max_time"),
             )
         )
-        solver_items.append(("parallelization", items))
+        items = [(n, "auto" if is_auto(n, v) else v) for n, v in items]
+        if solver_name == "SaCeSS":
+            solver_items.append(("parallelization", items))
 
     # problem
     prob = child(root, "problem")
@@ -625,7 +640,7 @@ def convert_sacess(path, raw, p_count):
             fail(pr + "/point", "the fx attribute is not supported")
         points.append(
             number_list(
-                text_of(pt, pr + "/point"), "opt_solver.init_solutions[{}]".format(i)
+                text_of(pt, pr + "/point"), "problem.init_solutions[{}]".format(i)
             )
         )
     if not points:
@@ -641,10 +656,8 @@ def convert_sacess(path, raw, p_count):
             pr + "/dim",
             "dim {} differs from the cuqdyn p_count {}".format(dim, p_count),
         )
-    solver_items.append(("init_solutions", points))
-
     bounds = [("lb", lb), ("ub", ub)]
-    return bounds, solver_items
+    return bounds, points, solver_items
 
 
 # --- JSON emitter ---------------------------------------------------------------
@@ -717,19 +730,27 @@ def read(path):
 
 def convert(cuqdyn_path, sacess_path, name):
     comments = []
-    top = [("name", name)]
     p_count = None
-    cuqdyn_items = []
     if cuqdyn_path:
         raw = read(cuqdyn_path)
-        cuqdyn_items, p_count = convert_cuqdyn(cuqdyn_path, raw)
+        problem, options, p_count = convert_cuqdyn(cuqdyn_path, raw)
         collect_comments(minidom.parseString(raw), comments)
     raw = read(sacess_path)
-    bounds, solver = convert_sacess(sacess_path, raw, p_count)
+    bounds, points, solver = convert_sacess(sacess_path, raw, p_count)
     collect_comments(minidom.parseString(raw), comments)
-    top.append(("description", "\n".join(comments)))
-    top.extend(cuqdyn_items)
-    top.append(("bounds", bounds))
+    head = [("name", name), ("description", "\n".join(comments))]
+    if not cuqdyn_path:
+        return emit(head + [("opt_solver", solver)], 0) + "\n"
+
+    head.append(("ode_expr", problem["ode_expr"]))
+    head.append(("cvodes_tolerances", problem["cvodes_tolerances"]))
+    head.append(("bounds", bounds))
+    head.append(("init_solutions", points))
+    if "y0" in problem:
+        head.append(("y0", problem["y0"]))
+    top = [("problem", head)]
+    if options:
+        top.append(("cuqdyn-c_options", options))
     top.append(("opt_solver", solver))
     return emit(top, 0) + "\n"
 

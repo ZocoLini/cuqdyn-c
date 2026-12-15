@@ -145,6 +145,10 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         fprintf(stderr, "ERROR: invalid configuration for %s: %s\n", data_file, check_msg);
         exit(1);
     }
+    if (rank == 0)
+    {
+        cuqdyn_print_config_warnings(sacess_conf, stderr);
+    }
 
     N_Vector times = data.times;
     TransposedObservedData observed_data = data.observed_data;

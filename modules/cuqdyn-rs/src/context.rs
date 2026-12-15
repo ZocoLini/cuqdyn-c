@@ -158,15 +158,15 @@ impl CuqdynContext {
     /// whose heap buffers do not move for the life of the context.
     fn build(value: CuqdynConfigRs) -> Result<Self, ConfigError> {
         let tolerances = TolerancesC {
-            rtol: *value.tolerances().rtol(),
-            atol_len: value.tolerances().atol().len() as i32,
-            atol: value.tolerances().atol().as_ptr(),
+            rtol: *value.problem().cvodes_tolerances().rtol(),
+            atol_len: value.problem().cvodes_tolerances().atol().len() as i32,
+            atol: value.problem().cvodes_tolerances().atol().as_ptr(),
         };
 
         // Validation has rejected interior NUL bytes.
         let ode_exprs = value
+            .problem()
             .ode_expr()
-            .expr()
             .iter()
             .map(|a| CString::new(a.as_bytes()).unwrap_or_default())
             .collect::<Vec<CString>>();
@@ -177,12 +177,12 @@ impl CuqdynContext {
             .collect::<Vec<*const c_char>>();
 
         let ode_expr = OdeExprC {
-            y_count: *value.ode_expr().y_count(),
-            p_count: *value.ode_expr().p_count(),
+            y_count: value.y_count(),
+            p_count: value.p_count(),
             exprs: ode_exprs_c.as_ptr(),
         };
 
-        let y0 = match value.y0().as_ref() {
+        let y0 = match value.problem().y0().as_ref() {
             Some(y0) => Y0C {
                 len: y0.len() as i32,
                 array: y0.as_ptr(),
@@ -193,7 +193,7 @@ impl CuqdynContext {
             },
         };
 
-        let cost = value.cost();
+        let cost = value.options().cost();
         let cost = CostOptionsC {
             residual_model: *cost.residual_model(),
             sigma_len: cost.sigma().as_ref().map_or(0, |s| s.len() as i32),
@@ -213,7 +213,7 @@ impl CuqdynContext {
                 .map_or(std::ptr::null(), |w| w.as_ptr()),
         };
 
-        let fim = value.fim();
+        let fim = value.options().fim();
         let fim = FimOptionsC {
             parameterization: *fim.parameterization(),
             relative_ridge: *fim.relative_ridge(),
@@ -224,9 +224,9 @@ impl CuqdynContext {
         let c_config = CuqdynConfigC {
             tolerances,
             ode_expr,
-            time_scaling: *value.time_scaling(),
+            time_scaling: *value.options().time_scaling(),
             y0,
-            alp: *value.alp(),
+            alp: *value.options().alp(),
             cost,
             fim,
         };
@@ -297,8 +297,8 @@ mod tests {
 
             // ODE Expr
 
-            assert_eq!(c_config.ode_expr.y_count, *rs_config.ode_expr().y_count());
-            assert_eq!(c_config.ode_expr.p_count, *rs_config.ode_expr().p_count());
+            assert_eq!(c_config.ode_expr.y_count, rs_config.y_count());
+            assert_eq!(c_config.ode_expr.p_count, rs_config.p_count());
             unsafe {
                 for (i, e) in slice::from_raw_parts(
                     c_config.ode_expr.exprs,
@@ -308,7 +308,7 @@ mod tests {
                 .map(|p| CStr::from_ptr(*p).to_str().unwrap().to_string())
                 .enumerate()
                 {
-                    assert_eq!(e, rs_config.ode_expr().expr()[i])
+                    assert_eq!(e, rs_config.problem().ode_expr()[i])
                 }
             }
 
@@ -316,9 +316,12 @@ mod tests {
 
             assert_eq!(
                 c_config.tolerances.atol_len,
-                rs_config.tolerances().atol().len() as i32
+                rs_config.problem().cvodes_tolerances().atol().len() as i32
             );
-            assert_eq!(c_config.tolerances.rtol, *rs_config.tolerances().rtol());
+            assert_eq!(
+                c_config.tolerances.rtol,
+                *rs_config.problem().cvodes_tolerances().rtol()
+            );
             unsafe {
                 for (i, tol) in slice::from_raw_parts(
                     c_config.tolerances.atol,
@@ -327,14 +330,14 @@ mod tests {
                 .iter()
                 .enumerate()
                 {
-                    assert_eq!(*tol, rs_config.tolerances().atol()[i]);
+                    assert_eq!(*tol, rs_config.problem().cvodes_tolerances().atol()[i]);
                 }
             }
 
             // Y0
 
             if c_config.y0.len == 0 {
-                assert!(rs_config.y0().is_none())
+                assert!(rs_config.problem().y0().is_none())
             } else {
                 unsafe {
                     for (i, y0) in
@@ -342,7 +345,7 @@ mod tests {
                             .iter()
                             .enumerate()
                     {
-                        assert_eq!(*y0, rs_config.y0().as_ref().unwrap()[i]);
+                        assert_eq!(*y0, rs_config.problem().y0().as_ref().unwrap()[i]);
                     }
                 }
             }

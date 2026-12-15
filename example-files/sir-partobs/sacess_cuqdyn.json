@@ -1,38 +1,43 @@
 {
-  "name": "sir-partobs",
-  "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
-  "tolerances": {
-    "rtol": 1e-8,
-    "atol": [1e-8, 1e-8, 1e-8]
+  "problem": {
+    "name": "sir-partobs",
+    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+    "ode_expr": ["0 - p0 * y0 * y1", "p0 * y0 * y1 - p1 * y1", "p1 * y1"],
+    "cvodes_tolerances": {
+      "rtol": 1e-8,
+      "atol": [1e-8, 1e-8, 1e-8]
+    },
+    "bounds": {
+      "lb": [0.0001, 0.01],
+      "ub": [0.0100, 2.00]
+    },
+    "init_solutions": [
+      [0.0010, 0.20]
+    ]
   },
-  "ode_expr": {
-    "y_count": 3,
-    "p_count": 2,
-    "expr": ["0 - p0 * y0 * y1", "p0 * y0 * y1 - p1 * y1", "p1 * y1"]
-  },
-  "alp": 0.05,
-  "cost": {
-    "residual_model": "known_sigma",
-    "sigma": [12.99754447212377],
-    "sigma_is_known": true
-  },
-  "bounds": {
-    "lb": [0.0001, 0.01],
-    "ub": [0.0100, 2.00]
+  "cuqdyn-c_options": {
+    "alp": 0.05,
+    "cost": {
+      "residual_model": "known_sigma",
+      "sigma": [12.99754447212377],
+      "sigma_is_known": true
+    }
   },
   "opt_solver": {
     "run": {
       "log_scale": 1,
       "output": 0,
       "verbose": 1,
-      "local_search": 1,
       "stopping_criteria": {
         "maxevaluation": 5000,
         "maxtime": 1e10
       }
     },
     "method": {
-      "name": "SaCeSS",
+      "global_search": {
+        "solver": "SaCeSS",
+        "dim_pop": "auto"
+      },
       "local_options": {
         "solver": "dhc",
         "tol": 2,
@@ -45,14 +50,11 @@
     },
     "parallelization": {
       "name": "cooperative",
-      "reception_threshold": 1,
-      "evals_threshold": 1,
-      "mult_num_sendSol": 10,
-      "minimum_num_sendSol": 20,
-      "migration_max_time": 10
-    },
-    "init_solutions": [
-      [0.0010, 0.20]
-    ]
+      "reception_threshold": "auto",
+      "evals_threshold": "auto",
+      "mult_num_sendSol": "auto",
+      "minimum_num_sendSol": "auto",
+      "migration_max_time": "auto"
+    }
   }
 }

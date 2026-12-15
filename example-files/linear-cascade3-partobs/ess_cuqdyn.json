@@ -1,39 +1,44 @@
 {
-  "name": "linear-cascade3-partobs",
-  "description": "Three-state linear cascade, partially observed: only the last state (y2) is measured, y0 and y1 stay hidden. Two hidden states behind one measurement make it the stress test of the delta method. n_params * 700 evaluations, as diagnose_LinearCascade3_known_truth.m. The bounds leave both orderings of k1 and k2 reachable on purpose: measuring only the last state, both fit the data equally well with very different hidden states, so the seed decides which one a run finds. The FIM has full rank either way, because the ambiguity is discrete. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
-  "tolerances": {
-    "rtol": 1e-7,
-    "atol": [1e-9, 1e-9, 1e-9]
+  "problem": {
+    "name": "linear-cascade3-partobs",
+    "description": "Three-state linear cascade, partially observed: only the last state (y2) is measured, y0 and y1 stay hidden. Two hidden states behind one measurement make it the stress test of the delta method. n_params * 700 evaluations, as diagnose_LinearCascade3_known_truth.m. The bounds leave both orderings of k1 and k2 reachable on purpose: measuring only the last state, both fit the data equally well with very different hidden states, so the seed decides which one a run finds. The FIM has full rank either way, because the ambiguity is discrete. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
+    "ode_expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1", "p1 * y1 - p2 * y2"],
+    "cvodes_tolerances": {
+      "rtol": 1e-7,
+      "atol": [1e-9, 1e-9, 1e-9]
+    },
+    "bounds": {
+      "lb": [0.0675, 0.024, 0.00825],
+      "ub": [1.8000, 0.640, 0.22000]
+    },
+    "init_solutions": [
+      [0.3150, 0.200, 0.07700]
+    ],
+    "y0": [10, 0, 0]
   },
-  "ode_expr": {
-    "y_count": 3,
-    "p_count": 3,
-    "expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1", "p1 * y1 - p2 * y2"]
-  },
-  "y0": [10, 0, 0],
-  "alp": 0.025,
-  "cost": {
-    "residual_model": "known_sigma",
-    "sigma": [0.286526506526479],
-    "sigma_is_known": true
-  },
-  "bounds": {
-    "lb": [0.0675, 0.024, 0.00825],
-    "ub": [1.8000, 0.640, 0.22000]
+  "cuqdyn-c_options": {
+    "alp": 0.025,
+    "cost": {
+      "residual_model": "known_sigma",
+      "sigma": [0.286526506526479],
+      "sigma_is_known": true
+    }
   },
   "opt_solver": {
     "run": {
       "log_scale": 1,
       "output": 0,
       "verbose": 1,
-      "local_search": 1,
       "stopping_criteria": {
         "maxevaluation": 2100,
         "maxtime": 1e10
       }
     },
     "method": {
-      "name": "eSS_seq",
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
       "local_options": {
         "solver": "dhc",
         "tol": 2,
@@ -43,17 +48,6 @@
         "n2": 10,
         "balance": 0.25
       }
-    },
-    "parallelization": {
-      "name": "cooperative",
-      "reception_threshold": 1,
-      "evals_threshold": 1000,
-      "mult_num_sendSol": 10,
-      "minimum_num_sendSol": 20,
-      "migration_max_time": 10
-    },
-    "init_solutions": [
-      [0.3150, 0.200, 0.07700]
-    ]
+    }
   }
 }

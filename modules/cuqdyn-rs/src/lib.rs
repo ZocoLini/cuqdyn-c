@@ -136,10 +136,9 @@ pub unsafe extern "C" fn eval_f_exprs(
 
     let cuqdyn_conf = context.rs_config();
 
-    let y: &[f64] = slice::from_raw_parts(y, *cuqdyn_conf.ode_expr().y_count() as usize);
-    let ydot: &mut [f64] =
-        slice::from_raw_parts_mut(ydot, *cuqdyn_conf.ode_expr().y_count() as usize);
-    let p: &[f64] = slice::from_raw_parts_mut(params, *cuqdyn_conf.ode_expr().p_count() as usize);
+    let y: &[f64] = slice::from_raw_parts(y, cuqdyn_conf.y_count() as usize);
+    let ydot: &mut [f64] = slice::from_raw_parts_mut(ydot, cuqdyn_conf.y_count() as usize);
+    let p: &[f64] = slice::from_raw_parts_mut(params, cuqdyn_conf.p_count() as usize);
 
     context.eval_f_exprs(t, y, ydot, p)
 }

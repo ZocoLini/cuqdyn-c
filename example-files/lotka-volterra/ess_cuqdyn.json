@@ -1,33 +1,38 @@
 {
-  "name": "lotka-volterra",
-  "description": "Lotka-Volterra, fully observed, as CUQDyn/Matlab/Lotka-Volterra/CUQDyn1.m (alp 0.05, 3000 evaluations). evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
-  "tolerances": {
-    "rtol": 1e-9,
-    "atol": [1e-9, 1e-9]
+  "problem": {
+    "name": "lotka-volterra",
+    "description": "Lotka-Volterra, fully observed, as CUQDyn/Matlab/Lotka-Volterra/CUQDyn1.m (alp 0.05, 3000 evaluations). evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
+    "ode_expr": ["lotka-volterra"],
+    "cvodes_tolerances": {
+      "rtol": 1e-9,
+      "atol": [1e-9, 1e-9]
+    },
+    "bounds": {
+      "lb": [0.001, 0.001, 0.001, 0.001],
+      "ub": [1.000, 1.000, 1.000, 1.000]
+    },
+    "init_solutions": [
+      [0.3, 0.3, 0.3, 0.3]
+    ]
   },
-  "ode_expr": {
-    "y_count": 2,
-    "p_count": 4,
-    "expr": ["lotka-volterra"]
-  },
-  "alp": 0.05,
-  "bounds": {
-    "lb": [0.001, 0.001, 0.001, 0.001],
-    "ub": [1.000, 1.000, 1.000, 1.000]
+  "cuqdyn-c_options": {
+    "alp": 0.05
   },
   "opt_solver": {
     "run": {
       "log_scale": 1,
       "output": 0,
       "verbose": 0,
-      "local_search": 1,
       "stopping_criteria": {
         "maxevaluation": 3000,
         "maxtime": 1e10
       }
     },
     "method": {
-      "name": "eSS_seq",
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
       "local_options": {
         "solver": "dhc",
         "tol": 2,
@@ -37,17 +42,6 @@
         "n2": 10,
         "balance": 0.25
       }
-    },
-    "parallelization": {
-      "name": "cooperative",
-      "reception_threshold": 1,
-      "evals_threshold": 1000,
-      "mult_num_sendSol": 10,
-      "minimum_num_sendSol": 20,
-      "migration_max_time": 10
-    },
-    "init_solutions": [
-      [0.3, 0.3, 0.3, 0.3]
-    ]
+    }
   }
 }

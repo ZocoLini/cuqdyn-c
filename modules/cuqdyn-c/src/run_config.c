@@ -14,7 +14,7 @@ int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sac
 
     if (data->n_states != conf->ode_expr.y_count)
     {
-        snprintf(msg, msg_len, "ode_expr.y_count: %d states, but the data file has %ld state columns",
+        snprintf(msg, msg_len, "problem.ode_expr: %d state(s), but the data file has %ld state columns",
                  conf->ode_expr.y_count, data->n_states);
         return 1;
     }
@@ -33,7 +33,8 @@ int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sac
             if (conf->cost.sigma_len != data->n_obs)
             {
                 snprintf(msg, msg_len,
-                         "cost.sigma: %d value(s), but the data observes %d state(s); known_sigma needs one per "
+                         "cuqdyn-c_options.cost.sigma: %d value(s), but the data observes %d state(s); known_sigma "
+                         "needs one per "
                          "observed state",
                          conf->cost.sigma_len, data->n_obs);
                 return 1;
@@ -42,10 +43,11 @@ int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sac
         case RESIDUAL_MODEL_STATE_WEIGHTS:
             if (conf->cost.weights_len != data->n_obs)
             {
-                snprintf(msg, msg_len,
-                         "cost.observed_state_weights: %d value(s), but the data observes %d state(s); "
-                         "state_weights needs one per observed state",
-                         conf->cost.weights_len, data->n_obs);
+                snprintf(
+                        msg, msg_len,
+                        "cuqdyn-c_options.cost.observed_state_weights: %d value(s), but the data observes %d state(s); "
+                        "state_weights needs one per observed state",
+                        conf->cost.weights_len, data->n_obs);
                 return 1;
             }
             break;
@@ -58,7 +60,8 @@ int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sac
     if (sacess->method != SACESS_METHOD_SACESS)
     {
         snprintf(msg, msg_len,
-                 "opt_solver.method.name: an MPI build runs SaCeSS; use the example's sacess_cuqdyn.json");
+                 "opt_solver.method.global_search.solver: an MPI build runs SaCeSS; use the example's "
+                 "sacess_cuqdyn.json");
         return 1;
     }
     if (!sacess->has_parallelization)
@@ -69,10 +72,31 @@ int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sac
 #else
     if (sacess->method != SACESS_METHOD_ESS_SEQ)
     {
-        snprintf(msg, msg_len, "opt_solver.method.name: SaCeSS needs an MPI build; this build runs eSS_seq only");
+        snprintf(msg, msg_len,
+                 "opt_solver.method.global_search.solver: SaCeSS needs an MPI build; this build runs eSS_seq only");
         return 1;
     }
 #endif
 
     return 0;
+}
+
+int cuqdyn_print_config_warnings(const struct SacessConf *sacess, FILE *out)
+{
+    int n = 0;
+
+    if (sacess->method == SACESS_METHOD_ESS_SEQ && sacess->has_parallelization)
+    {
+        fprintf(out,
+                "WARNING: eSS_seq is a sequential solver: the settings in opt_solver.parallelization are not used\n");
+        n++;
+    }
+    if (sacess->method == SACESS_METHOD_SACESS && sacess->dim_ref != -1)
+    {
+        fprintf(out, "WARNING: SaCeSS gives every process its own population size: "
+                     "opt_solver.method.global_search.dim_pop is not used\n");
+        n++;
+    }
+
+    return n;
 }

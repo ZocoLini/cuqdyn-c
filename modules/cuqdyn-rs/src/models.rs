@@ -134,8 +134,8 @@ impl<'e> GenericModel<'e> {
     fn new(cuqdyn_conf: &'e CuqdynConfigRs) -> Result<Self, Invalid> {
         let mut var_resolver = fee::IndexedResolver::new();
 
-        let p_count = *cuqdyn_conf.ode_expr().p_count();
-        let y_count = *cuqdyn_conf.ode_expr().y_count();
+        let p_count = cuqdyn_conf.p_count();
+        let y_count = cuqdyn_conf.y_count();
 
         var_resolver.add_id('p', p_count as usize);
         var_resolver.add_id('y', y_count as usize);
@@ -154,9 +154,9 @@ impl<'e> GenericModel<'e> {
 
         let mut exprs = Vec::new();
 
-        for (i, s) in cuqdyn_conf.ode_expr().expr().iter().enumerate() {
+        for (i, s) in cuqdyn_conf.problem().ode_expr().iter().enumerate() {
             let invalid = |message: String| Invalid {
-                path: format!("ode_expr.expr[{}]", i),
+                path: format!("problem.ode_expr[{}]", i),
                 message: format!("{:?}: {}", s, message),
             };
 
@@ -277,7 +277,7 @@ impl Model for Nfkb {
 }
 
 /// The hard-coded models, selected by putting their identifier in
-/// `ode_expr.expr` instead of the equations.
+/// `problem.ode_expr` instead of the equations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompiledModel {
     Nfkb,
@@ -316,10 +316,10 @@ impl CompiledModel {
 }
 
 /// Builds the model a configuration describes: a compiled model when its
-/// identifier is the only string in `ode_expr.expr`, the generic expression
+/// identifier is the only string in `problem.ode_expr`, the generic expression
 /// evaluator otherwise.
 pub fn build_model<'e>(cuqdyn_conf: &'e CuqdynConfigRs) -> Result<Box<dyn Model + 'e>, Invalid> {
-    let expr = cuqdyn_conf.ode_expr().expr();
+    let expr = cuqdyn_conf.problem().ode_expr();
     if expr.len() == 1 {
         if let Some(model) = CompiledModel::from_identifier(&expr[0]) {
             return Ok(model.build());

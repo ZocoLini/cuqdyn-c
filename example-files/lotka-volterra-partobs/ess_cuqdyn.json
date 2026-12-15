@@ -1,38 +1,43 @@
 {
-  "name": "lotka-volterra-partobs",
-  "description": "Lotka-Volterra, partially observed: the prey (y0) is measured and the predator (y1) stays hidden. Synthetic data with 10% noise, sigma is the known measurement scale, 95% bands. 20000 evaluations: with the n_params * 500 of cuqdyn_default_options.m some seeds stop before the optimum and the predator bands come out too wide. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
-  "tolerances": {
-    "rtol": 1e-6,
-    "atol": [1e-8, 1e-8]
+  "problem": {
+    "name": "lotka-volterra-partobs",
+    "description": "Lotka-Volterra, partially observed: the prey (y0) is measured and the predator (y1) stays hidden. Synthetic data with 10% noise, sigma is the known measurement scale, 95% bands. 20000 evaluations: with the n_params * 500 of cuqdyn_default_options.m some seeds stop before the optimum and the predator bands come out too wide. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
+    "ode_expr": ["(p0 - p1 * y1) * y0", "(p2 * y0 - p3) * y1"],
+    "cvodes_tolerances": {
+      "rtol": 1e-6,
+      "atol": [1e-8, 1e-8]
+    },
+    "bounds": {
+      "lb": [0.10, 0.004, 0.004, 0.10],
+      "ub": [1.00, 0.040, 0.040, 1.00]
+    },
+    "init_solutions": [
+      [0.40, 0.016, 0.016, 0.40]
+    ]
   },
-  "ode_expr": {
-    "y_count": 2,
-    "p_count": 4,
-    "expr": ["(p0 - p1 * y1) * y0", "(p2 * y0 - p3) * y1"]
-  },
-  "alp": 0.025,
-  "cost": {
-    "residual_model": "known_sigma",
-    "sigma": [2.4531439541663325],
-    "sigma_is_known": true
-  },
-  "bounds": {
-    "lb": [0.10, 0.004, 0.004, 0.10],
-    "ub": [1.00, 0.040, 0.040, 1.00]
+  "cuqdyn-c_options": {
+    "alp": 0.025,
+    "cost": {
+      "residual_model": "known_sigma",
+      "sigma": [2.4531439541663325],
+      "sigma_is_known": true
+    }
   },
   "opt_solver": {
     "run": {
       "log_scale": 1,
       "output": 0,
       "verbose": 1,
-      "local_search": 1,
       "stopping_criteria": {
         "maxevaluation": 20000,
         "maxtime": 1e10
       }
     },
     "method": {
-      "name": "eSS_seq",
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
       "local_options": {
         "solver": "dhc",
         "tol": 2,
@@ -42,17 +47,6 @@
         "n2": 10,
         "balance": 0.25
       }
-    },
-    "parallelization": {
-      "name": "cooperative",
-      "reception_threshold": 1,
-      "evals_threshold": 1000,
-      "mult_num_sendSol": 10,
-      "minimum_num_sendSol": 20,
-      "migration_max_time": 10
-    },
-    "init_solutions": [
-      [0.40, 0.016, 0.016, 0.40]
-    ]
+    }
   }
 }

@@ -49,7 +49,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
         return fail(exptotal, "no configuration was given");
     }
     if (conf->dim <= 0 || conf->lb == NULL || conf->ub == NULL || conf->n_init_solutions < 1 ||
-        conf->init_solutions == NULL || conf->solver == NULL)
+        conf->init_solutions == NULL || (conf->local_search && conf->solver == NULL))
     {
         return fail(exptotal, "internal error: incomplete problem settings");
     }
@@ -60,7 +60,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
     if (conf->method != SACESS_METHOD_SACESS)
     {
         return fail(exptotal,
-                    "opt_solver.method.name: an MPI build runs SaCeSS; use the example's sacess_cuqdyn.json");
+                    "opt_solver.method.global_search.solver: an MPI build runs SaCeSS; use the example's sacess_cuqdyn.json");
     }
     if (!conf->has_parallelization)
     {
@@ -69,7 +69,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
 #else
     if (conf->method != SACESS_METHOD_ESS_SEQ)
     {
-        return fail(exptotal, "opt_solver.method.name: SaCeSS needs an MPI build; this build runs eSS_seq only");
+        return fail(exptotal, "opt_solver.method.global_search.solver: SaCeSS needs an MPI build; this build runs eSS_seq only");
     }
 #endif
 
@@ -139,7 +139,8 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
     loptions->n2 = conf->n2;
     loptions->balance = conf->balance;
     loptions->evalmax = conf->evalmax;
-    loptions->solver = copy_string(conf->solver);
+    // Never NULL: solversinterface.c compares it whether or not there is a local search.
+    loptions->solver = copy_string(conf->solver != NULL ? conf->solver : "none");
     loptions->finish = conf->finish != NULL ? copy_string(conf->finish) : NULL;
     loptions->bestx = conf->bestx;
     loptions->merit_filter = -1;
