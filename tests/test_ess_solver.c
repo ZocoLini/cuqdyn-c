@@ -41,7 +41,7 @@ static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);
 
 static void run_scenario(const Scenario *scenario)
 {
-    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model), example_solver_override(scenario->model));
+    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model), NULL);
 
     CuqdynData data;
     assert(read_data_file(example_data(scenario->model), &data) == 0);

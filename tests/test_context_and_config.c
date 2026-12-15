@@ -145,7 +145,11 @@ int main()
     // The solver settings sacess gets come from the same file.
     const SacessConf *sacess = get_sacess_conf(context);
     assert(sacess != NULL);
+#ifdef MPI
+    assert(sacess->method == SACESS_METHOD_SACESS);
+#else
     assert(sacess->method == SACESS_METHOD_ESS_SEQ);
+#endif
     assert(sacess->dim == config->ode_expr.p_count);
     assert(sacess->n_init_solutions >= 1);
     // No vtr in the file: sacess never stops on the cost value.

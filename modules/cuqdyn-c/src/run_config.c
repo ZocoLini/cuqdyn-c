@@ -58,7 +58,7 @@ int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sac
     if (sacess->method != SACESS_METHOD_SACESS)
     {
         snprintf(msg, msg_len,
-                 "opt_solver.method.name: an MPI build runs SaCeSS; pass the example's sacess-mpi.json with -s");
+                 "opt_solver.method.name: an MPI build runs SaCeSS; use the example's sacess_cuqdyn.json");
         return 1;
     }
     if (!sacess->has_parallelization)

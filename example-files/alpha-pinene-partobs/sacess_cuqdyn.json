@@ -1,9 +1,19 @@
 {
-  "name": "linear-cascade-partobs",
-  "description": "Two-state linear cascade, partially observed: SaCeSS settings for MPI, with five times the serial evaluations.",
+  "name": "alpha-pinene-partobs",
+  "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+  "tolerances": {
+    "rtol": 1e-6,
+    "atol": [1e-8, 1e-8, 1e-8, 1e-8, 1e-8]
+  },
+  "ode_expr": {
+    "y_count": 5,
+    "p_count": 5,
+    "expr": ["alpha-pinene"]
+  },
+  "alp": 0.05,
   "bounds": {
-    "lb": [0.070, 0.024],
-    "ub": [1.050, 0.360]
+    "lb": [2.965e-06, 1.48e-06, 1.025e-06, 1.375e-05, 2.0e-06],
+    "ub": [2.965e-04, 1.48e-04, 1.025e-04, 1.375e-03, 2.0e-04]
   },
   "opt_solver": {
     "run": {
@@ -12,7 +22,7 @@
       "verbose": 1,
       "local_search": 1,
       "stopping_criteria": {
-        "maxevaluation": 5000,
+        "maxevaluation": 50000,
         "maxtime": 1e10
       }
     },
@@ -21,7 +31,7 @@
       "local_options": {
         "solver": "dhc",
         "tol": 2,
-        "evalmax": 200,
+        "evalmax": 500,
         "iterprint": 0,
         "n1": 1,
         "n2": 10,
@@ -37,7 +47,7 @@
       "migration_max_time": 10
     },
     "init_solutions": [
-      [0.2625, 0.162]
+      [4.744e-05, 2.368e-05, 1.64e-05, 2.2e-04, 3.2e-05]
     ]
   }
 }

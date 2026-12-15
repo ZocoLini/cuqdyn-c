@@ -1,9 +1,24 @@
 {
-  "name": "alpha-pinene",
-  "description": "Alpha-pinene, fully observed: SaCeSS settings for MPI, with five times the serial evaluations.",
+  "name": "sir-partobs",
+  "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+  "tolerances": {
+    "rtol": 1e-8,
+    "atol": [1e-8, 1e-8, 1e-8]
+  },
+  "ode_expr": {
+    "y_count": 3,
+    "p_count": 2,
+    "expr": ["0 - p0 * y0 * y1", "p0 * y0 * y1 - p1 * y1", "p1 * y1"]
+  },
+  "alp": 0.05,
+  "cost": {
+    "residual_model": "known_sigma",
+    "sigma": [12.99754447212377],
+    "sigma_is_known": true
+  },
   "bounds": {
-    "lb": [0, 0, 0, 0, 0],
-    "ub": [1, 1, 1, 1, 1]
+    "lb": [0.0001, 0.01],
+    "ub": [0.0100, 2.00]
   },
   "opt_solver": {
     "run": {
@@ -12,7 +27,7 @@
       "verbose": 1,
       "local_search": 1,
       "stopping_criteria": {
-        "maxevaluation": 15000,
+        "maxevaluation": 5000,
         "maxtime": 1e10
       }
     },
@@ -21,7 +36,7 @@
       "local_options": {
         "solver": "dhc",
         "tol": 2,
-        "evalmax": 500,
+        "evalmax": 200,
         "iterprint": 0,
         "n1": 1,
         "n2": 10,
@@ -37,7 +52,7 @@
       "migration_max_time": 10
     },
     "init_solutions": [
-      [1, 1, 1, 1, 1]
+      [0.0010, 0.20]
     ]
   }
 }

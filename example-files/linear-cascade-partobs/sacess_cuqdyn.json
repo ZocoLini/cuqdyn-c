@@ -1,9 +1,25 @@
 {
-  "name": "linear-cascade3-partobs",
-  "description": "Three-state linear cascade, partially observed: SaCeSS settings for MPI, with five times the serial evaluations.",
+  "name": "linear-cascade-partobs",
+  "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+  "tolerances": {
+    "rtol": 1e-9,
+    "atol": [1e-11, 1e-11]
+  },
+  "ode_expr": {
+    "y_count": 2,
+    "p_count": 2,
+    "expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1"]
+  },
+  "y0": [10, 0],
+  "alp": 0.025,
+  "cost": {
+    "residual_model": "known_sigma",
+    "sigma": [0.1759373985003693],
+    "sigma_is_known": true
+  },
   "bounds": {
-    "lb": [0.0675, 0.024, 0.00825],
-    "ub": [1.8000, 0.640, 0.22000]
+    "lb": [0.070, 0.024],
+    "ub": [1.050, 0.360]
   },
   "opt_solver": {
     "run": {
@@ -12,7 +28,7 @@
       "verbose": 1,
       "local_search": 1,
       "stopping_criteria": {
-        "maxevaluation": 10500,
+        "maxevaluation": 5000,
         "maxtime": 1e10
       }
     },
@@ -21,7 +37,7 @@
       "local_options": {
         "solver": "dhc",
         "tol": 2,
-        "evalmax": 300,
+        "evalmax": 200,
         "iterprint": 0,
         "n1": 1,
         "n2": 10,
@@ -37,7 +53,7 @@
       "migration_max_time": 10
     },
     "init_solutions": [
-      [0.3150, 0.200, 0.07700]
+      [0.2625, 0.162]
     ]
   }
 }

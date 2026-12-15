@@ -1,4 +1,4 @@
-//! The `cuqdyn.json` format: structs, parsing and validation.
+//! The JSON configuration format: structs, parsing and validation.
 //!
 //! One file holds the model, the UQ settings and the optimiser settings. A
 //! second, solver-only file (`-s`) may replace `bounds` and `opt_solver`.
@@ -1937,7 +1937,7 @@ mod tests {
         let mut v: Vec<String> = fs::read_dir(examples_dir())
             .unwrap()
             .filter_map(|e| e.ok())
-            .filter(|e| e.path().join("cuqdyn.json").exists())
+            .filter(|e| e.path().join("ess_cuqdyn.json").exists())
             .map(|e| e.file_name().to_string_lossy().to_string())
             .collect();
         v.sort();
@@ -1957,7 +1957,7 @@ mod tests {
         let names = examples();
         assert_eq!(names.len(), 9, "{:?}", names);
         for name in &names {
-            let conf = CuqdynConfigRs::from_files(&example(name, "cuqdyn.json"), None)
+            let conf = CuqdynConfigRs::from_files(&example(name, "ess_cuqdyn.json"), None)
                 .unwrap_or_else(|e| panic!("{}", e));
             assert_eq!(conf.name(), name);
             assert_eq!(*conf.opt_solver().method().name(), MethodName::EssSeq);
@@ -1968,13 +1968,13 @@ mod tests {
                 assert_eq!(expr.len(), *conf.ode_expr().y_count() as usize, "{}", name);
             }
 
-            let merged = CuqdynConfigRs::from_files(
-                &example(name, "cuqdyn.json"),
-                Some(&example(name, "sacess-mpi.json")),
-            )
-            .unwrap_or_else(|e| panic!("{}", e));
-            assert_eq!(*merged.opt_solver().method().name(), MethodName::SaCess);
-            assert_eq!(merged.ode_expr(), conf.ode_expr());
+            // The two files of an example only differ in the solver.
+            let mut sacess = CuqdynConfigRs::from_files(&example(name, "sacess_cuqdyn.json"), None)
+                .unwrap_or_else(|e| panic!("{}", e));
+            assert_eq!(*sacess.opt_solver().method().name(), MethodName::SaCess);
+            sacess.description = conf.description.clone();
+            sacess.opt_solver = conf.opt_solver.clone();
+            assert_eq!(sacess, conf, "{}", name);
         }
     }
 
@@ -1986,7 +1986,7 @@ mod tests {
             ("lotka-volterra", "lotka-volterra"),
             ("nfkb-partobs", "nfkb"),
         ] {
-            let conf = CuqdynConfigRs::from_files(&example(name, "cuqdyn.json"), None).unwrap();
+            let conf = CuqdynConfigRs::from_files(&example(name, "ess_cuqdyn.json"), None).unwrap();
             assert_eq!(conf.ode_expr().expr(), &vec![id.to_string()], "{}", name);
         }
     }
@@ -2026,8 +2026,8 @@ mod tests {
     fn float_parity_on_every_number_token() {
         let mut files: Vec<String> = Vec::new();
         for name in examples() {
-            files.push(example(&name, "cuqdyn.json"));
-            files.push(example(&name, "sacess-mpi.json"));
+            files.push(example(&name, "ess_cuqdyn.json"));
+            files.push(example(&name, "sacess_cuqdyn.json"));
         }
         let mut count = 0;
         for f in &files {
@@ -2048,7 +2048,7 @@ mod tests {
         let json: f64 = serde_json::from_str(tok).unwrap();
         assert_eq!(json.to_bits(), tok.parse::<f64>().unwrap().to_bits());
         let conf =
-            CuqdynConfigRs::from_files(&example("nfkb-partobs", "cuqdyn.json"), None).unwrap();
+            CuqdynConfigRs::from_files(&example("nfkb-partobs", "ess_cuqdyn.json"), None).unwrap();
         assert_eq!(
             conf.cost().sigma().as_ref().unwrap()[0].to_bits(),
             tok.parse::<f64>().unwrap().to_bits()

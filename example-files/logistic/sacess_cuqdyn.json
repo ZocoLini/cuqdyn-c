@@ -1,6 +1,16 @@
 {
   "name": "logistic",
-  "description": "Logistic growth: SaCeSS settings for MPI, with five times the serial evaluations.",
+  "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+  "tolerances": {
+    "rtol": 1e-8,
+    "atol": [1e-8]
+  },
+  "ode_expr": {
+    "y_count": 1,
+    "p_count": 2,
+    "expr": ["p0 * y0 * (1 - y0 / p1)"]
+  },
+  "alp": 0.05,
   "bounds": {
     "lb": [0, 0],
     "ub": [1, 200]

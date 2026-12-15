@@ -71,21 +71,22 @@ int main()
     expect_data_error(BAD "short.txt");
 
     // Lengths and shapes only the data can tell. lotka-volterra-partobs measures one state.
-    expect_check_error(BAD "sigma-length.json", example_solver_override(lv), example_data(lv), "cost.sigma");
-    expect_check_error(BAD "weights-length.json", example_solver_override(lv), example_data(lv),
+    expect_check_error(BAD "sigma-length.json", NULL, example_data(lv), "cost.sigma");
+    expect_check_error(BAD "weights-length.json", NULL, example_data(lv),
                        "cost.observed_state_weights");
     // logistic has one state; lotka-volterra-partobs's data has two.
-    expect_check_error(example_conf("logistic"), example_solver_override("logistic"), example_data(lv),
+    expect_check_error(example_conf("logistic"), NULL, example_data(lv),
                        "ode_expr.y_count");
-    expect_check_error(example_conf("logistic"), example_solver_override("logistic"), BAD "one-row.txt", "row");
+    expect_check_error(example_conf("logistic"), NULL, BAD "one-row.txt", "row");
 
     // The method has to be one this build runs.
 #ifdef MPI
-    expect_check_error(example_conf("logistic"), NULL, example_data("logistic"), "opt_solver.method.name");
+    expect_check_error(example_file("logistic", "ess_cuqdyn.json"), NULL, example_data("logistic"),
+                       "opt_solver.method.name");
     expect_check_error(example_conf("logistic"), BAD "sacess-no-parallelization.json", example_data("logistic"),
                        "opt_solver.parallelization");
 #else
-    expect_check_error(example_conf("logistic"), example_file("logistic", "sacess-mpi.json"), example_data("logistic"),
+    expect_check_error(example_file("logistic", "sacess_cuqdyn.json"), NULL, example_data("logistic"),
                        "opt_solver.method.name");
 #endif
 

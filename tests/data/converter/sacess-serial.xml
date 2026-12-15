@@ -1,4 +1,5 @@
 <?xml version="1.0"?>
+<!-- Lotka-Volterra, partially observed: the prey (y0) is measured and the predator (y1) stays hidden. Synthetic data with 10% noise, sigma is the known measurement scale, 95% bands. 20000 evaluations: with the n_params * 500 of cuqdyn_default_options.m some seeds stop before the optimum and the predator bands come out too wide. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363). -->
 <xml>
     <run>
         <typebench>customized</typebench>

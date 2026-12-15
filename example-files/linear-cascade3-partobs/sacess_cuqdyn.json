@@ -1,9 +1,25 @@
 {
-  "name": "lotka-volterra-partobs",
-  "description": "Lotka-Volterra, partially observed: SaCeSS settings for MPI.",
+  "name": "linear-cascade3-partobs",
+  "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+  "tolerances": {
+    "rtol": 1e-7,
+    "atol": [1e-9, 1e-9, 1e-9]
+  },
+  "ode_expr": {
+    "y_count": 3,
+    "p_count": 3,
+    "expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1", "p1 * y1 - p2 * y2"]
+  },
+  "y0": [10, 0, 0],
+  "alp": 0.025,
+  "cost": {
+    "residual_model": "known_sigma",
+    "sigma": [0.286526506526479],
+    "sigma_is_known": true
+  },
   "bounds": {
-    "lb": [0.10, 0.004, 0.004, 0.10],
-    "ub": [1.00, 0.040, 0.040, 1.00]
+    "lb": [0.0675, 0.024, 0.00825],
+    "ub": [1.8000, 0.640, 0.22000]
   },
   "opt_solver": {
     "run": {
@@ -12,7 +28,7 @@
       "verbose": 1,
       "local_search": 1,
       "stopping_criteria": {
-        "maxevaluation": 10000,
+        "maxevaluation": 10500,
         "maxtime": 1e10
       }
     },
@@ -21,7 +37,7 @@
       "local_options": {
         "solver": "dhc",
         "tol": 2,
-        "evalmax": 400,
+        "evalmax": 300,
         "iterprint": 0,
         "n1": 1,
         "n2": 10,
@@ -37,7 +53,7 @@
       "migration_max_time": 10
     },
     "init_solutions": [
-      [0.40, 0.016, 0.016, 0.40]
+      [0.3150, 0.200, 0.07700]
     ]
   }
 }

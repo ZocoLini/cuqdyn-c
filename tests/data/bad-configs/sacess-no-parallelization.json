@@ -1,6 +1,6 @@
 {
   "name": "sacess-no-parallelization",
-  "description": "logistic sacess-mpi.json without its parallelization block",
+  "description": "the solver of logistic/sacess_cuqdyn.json without its parallelization block",
   "bounds": {
     "lb": [0, 0],
     "ub": [1, 200]

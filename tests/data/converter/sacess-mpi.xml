@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- Lotka-Volterra, partially observed: SaCeSS settings for MPI. -->
+<!-- As ess_cuqdyn.json, but with SaCeSS, for MPI. -->
 <xml>
     <run>
         <typebench>customized</typebench>

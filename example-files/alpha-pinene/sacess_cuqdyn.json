@@ -1,9 +1,19 @@
 {
-  "name": "alpha-pinene-partobs",
-  "description": "Alpha-pinene, partially observed: SaCeSS settings for MPI, with five times the serial evaluations.",
+  "name": "alpha-pinene",
+  "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+  "tolerances": {
+    "rtol": 1e-4,
+    "atol": [1e-16, 1e-16, 1e-16, 1e-16, 1e-16]
+  },
+  "ode_expr": {
+    "y_count": 5,
+    "p_count": 5,
+    "expr": ["alpha-pinene"]
+  },
+  "alp": 0.05,
   "bounds": {
-    "lb": [2.965e-06, 1.48e-06, 1.025e-06, 1.375e-05, 2.0e-06],
-    "ub": [2.965e-04, 1.48e-04, 1.025e-04, 1.375e-03, 2.0e-04]
+    "lb": [0, 0, 0, 0, 0],
+    "ub": [1, 1, 1, 1, 1]
   },
   "opt_solver": {
     "run": {
@@ -12,7 +22,7 @@
       "verbose": 1,
       "local_search": 1,
       "stopping_criteria": {
-        "maxevaluation": 50000,
+        "maxevaluation": 15000,
         "maxtime": 1e10
       }
     },
@@ -37,7 +47,7 @@
       "migration_max_time": 10
     },
     "init_solutions": [
-      [4.744e-05, 2.368e-05, 1.64e-05, 2.2e-04, 3.2e-05]
+      [1, 1, 1, 1, 1]
     ]
   }
 }

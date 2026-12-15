@@ -48,7 +48,7 @@ static void run_scenario(const Scenario *scenario, int rank)
     // Written inside the build tree so a test run never dirties the examples.
     const char *output_file = "cuqdyn_output";
 
-    CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file, example_solver_override(scenario->model));
+    CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file, NULL);
 
     CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, output_file);
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Convert the old XML configuration pair into the JSON format.
 
-    config_xml2json.py --cuqdyn cuqdyn.xml --sacess sacess-serial.xml -o cuqdyn.json
-    config_xml2json.py --sacess sacess-mpi.xml -o sacess-mpi.json
+    config_xml2json.py --cuqdyn cuqdyn.xml --sacess sacess-serial.xml -o ess_cuqdyn.json
+    config_xml2json.py --cuqdyn cuqdyn.xml --sacess sacess-mpi.xml -o sacess_cuqdyn.json
 
-With both files it writes a complete cuqdyn.json. With --sacess alone it
+With both files it writes a complete configuration. With --sacess alone it
 writes a solver-only file, the kind passed to the CLI with -s.
 
 Values are copied, never tuned. Every number keeps the token written in the

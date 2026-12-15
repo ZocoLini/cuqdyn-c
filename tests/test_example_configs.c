@@ -19,7 +19,7 @@ int main()
     for (size_t i = 0; i < sizeof(EXAMPLES) / sizeof(EXAMPLES[0]); i++)
     {
         const char *model = EXAMPLES[i];
-        CuqDynContext context = init_cuqdyn_context_from_file(example_conf(model), example_solver_override(model));
+        CuqDynContext context = init_cuqdyn_context_from_file(example_conf(model), NULL);
         assert(context != NULL);
 
         CuqdynData data;

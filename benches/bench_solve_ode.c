@@ -6,7 +6,7 @@
 
 int main()
 {
-    CuqDynContext context = init_cuqdyn_context_from_file(EXAMPLES_DIR "/logistic/cuqdyn.json", NULL);
+    CuqDynContext context = init_cuqdyn_context_from_file(EXAMPLES_DIR "/logistic/ess_cuqdyn.json", NULL);
     if (context == NULL)
     {
         return 1;

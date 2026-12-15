@@ -1,6 +1,16 @@
 {
   "name": "lotka-volterra",
-  "description": "Lotka-Volterra, fully observed: SaCeSS settings for MPI, with five times the serial evaluations.",
+  "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+  "tolerances": {
+    "rtol": 1e-9,
+    "atol": [1e-9, 1e-9]
+  },
+  "ode_expr": {
+    "y_count": 2,
+    "p_count": 4,
+    "expr": ["lotka-volterra"]
+  },
+  "alp": 0.05,
   "bounds": {
     "lb": [0.001, 0.001, 0.001, 0.001],
     "ub": [1.000, 1.000, 1.000, 1.000]
