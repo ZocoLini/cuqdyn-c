@@ -1,6 +1,6 @@
 {
   "name": "logistic",
-  "description": "as CUQDyn/Matlab/Logistic/CUQDyn1.m: alp = 0.05\n3000, as CUQDyn/Matlab/Logistic/CUQDyn1.m (opts.maxeval = 3e3)\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time",
+  "description": "Logistic growth, as CUQDyn/Matlab/Logistic/CUQDyn1.m (alp 0.05, 3000 evaluations). evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
   "tolerances": {
     "rtol": 1e-8,
     "atol": [1e-8]

@@ -1,6 +1,6 @@
 {
   "name": "sir-partobs",
-  "description": "SIR epidemic model: only the infected (y1) are measured; susceptible and recovered stay hidden. Its FIM and LOO correlation structures differ a lot (0.21 against 0.45), so this is where the two covariance varieties give visibly different bands.\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time",
+  "description": "SIR epidemic model, partially observed: only the infected (y1) are measured, the susceptible and the recovered stay hidden. The correlations of its FIM and of its LOO ensemble differ a lot (0.21 against 0.45), so here the two covariances give visibly different bands. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
   "tolerances": {
     "rtol": 1e-8,
     "atol": [1e-8, 1e-8, 1e-8]

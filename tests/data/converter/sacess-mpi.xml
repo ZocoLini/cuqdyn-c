@@ -1,4 +1,5 @@
 <?xml version="1.0"?>
+<!-- Lotka-Volterra, partially observed: SaCeSS settings for MPI. -->
 <xml>
     <run>
         <typebench>customized</typebench>
@@ -28,7 +29,6 @@
         <local_options>
             <solver>dhc</solver>
             <tol>2</tol>
-            <!-- 100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent -->
             <evalmax>400</evalmax>
             <iterprint>0</iterprint>
             <n1>1</n1>
@@ -38,12 +38,10 @@
         </local_options>
     </method>
     <parallelization name="cooperative">
-        <!-- saCeSS options -->
         <reception_threshold>1</reception_threshold>
         <evals_threshold>1</evals_threshold>
         <mult_num_sendSol>10</mult_num_sendSol>
         <minimum_num_sendSol>20</minimum_num_sendSol>
-        <!-- CeSS option: migration time -->
         <migration_max_time>10</migration_max_time>
     </parallelization>
     <problem>

@@ -1,6 +1,6 @@
 {
   "name": "linear-cascade-partobs",
-  "description": "100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time",
+  "description": "Two-state linear cascade, partially observed: SaCeSS settings for MPI, with five times the serial evaluations.",
   "bounds": {
     "lb": [0.070, 0.024],
     "ub": [1.050, 0.360]

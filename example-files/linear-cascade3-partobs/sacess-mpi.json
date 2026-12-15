@@ -1,6 +1,6 @@
 {
   "name": "linear-cascade3-partobs",
-  "description": "five times the serial budget (2100), as #23 sets for saCeSS\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time\nObserving only the terminal state makes the transfer function k1*k2/((s+k1)(s+k2)(s+k3)) symmetric under k1<->k2: both orderings fit the observed data identically but imply completely different hidden dynamics. The bounds below leave both branches reachable on purpose, so which one the run lands on depends on the eSS seed. That is the point of this example: no amount of data on the terminal state can separate them, and the local FIM reports full rank either way because the ambiguity is discrete rather than a continuous valley.",
+  "description": "Three-state linear cascade, partially observed: SaCeSS settings for MPI, with five times the serial evaluations.",
   "bounds": {
     "lb": [0.0675, 0.024, 0.00825],
     "ub": [1.8000, 0.640, 0.22000]

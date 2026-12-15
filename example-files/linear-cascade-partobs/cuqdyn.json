@@ -1,6 +1,6 @@
 {
   "name": "linear-cascade-partobs",
-  "description": "Two-state irreversible linear cascade with partial observability: only the downstream state (y1) is measured, y0 stays hidden. The analytic solution makes this the cheapest end-to-end check.\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time",
+  "description": "Two-state linear cascade, partially observed: only the last state (y1) is measured and y0 stays hidden. It has an analytic solution, which makes it the cheapest end-to-end check. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
   "tolerances": {
     "rtol": 1e-9,
     "atol": [1e-11, 1e-11]

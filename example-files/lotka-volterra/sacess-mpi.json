@@ -1,6 +1,6 @@
 {
   "name": "lotka-volterra",
-  "description": "five times the serial budget (3000), as #23 sets for saCeSS\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time",
+  "description": "Lotka-Volterra, fully observed: SaCeSS settings for MPI, with five times the serial evaluations.",
   "bounds": {
     "lb": [0.001, 0.001, 0.001, 0.001],
     "ub": [1.000, 1.000, 1.000, 1.000]

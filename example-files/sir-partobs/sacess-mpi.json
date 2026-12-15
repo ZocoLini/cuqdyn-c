@@ -1,6 +1,6 @@
 {
   "name": "sir-partobs",
-  "description": "100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time",
+  "description": "SIR epidemic model, partially observed: SaCeSS settings for MPI, with five times the serial evaluations.",
   "bounds": {
     "lb": [0.0001, 0.01],
     "ub": [0.0100, 2.00]

@@ -1,6 +1,6 @@
 {
   "name": "alpha-pinene-partobs",
-  "description": "Alpha-pinene with partial observability: states y0-y3 are measured at every time point and y4 is never measured. Mirrors the MATLAB example EXAMPLES/AP/run_AP_CUQDyn1Plus_partobs_example.m (alp, tolerances and the unweighted cost). The fully observed example of the original CUQDyn is example-files/alpha-pinene/.\n90% two-sided bands, as in the MATLAB runner\nn_params * 2000, as run_AP_CUQDyn1Plus_partobs_example.m uses (its HybridCov twin uses n_params * 4000)\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time\ntrue_parameters * 0.05 / * 5.0, point = 0.8 * true, matching the MATLAB runner (true = 5.93e-5, 2.96e-5, 2.05e-5, 2.75e-4, 4.0e-5)",
+  "description": "Alpha-pinene, partially observed: y0 to y3 are measured and y4 stays hidden. As EXAMPLES/AP/run_AP_CUQDyn1Plus_partobs_example.m: 90% bands, n_params * 2000 evaluations (its HybridCov twin uses n_params * 4000), unweighted cost. The bounds are the true parameters (5.93e-5, 2.96e-5, 2.05e-5, 2.75e-4, 4.0e-5) times 0.05 and 5, and the initial solution is 0.8 times them. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
   "tolerances": {
     "rtol": 1e-6,
     "atol": [1e-8, 1e-8, 1e-8, 1e-8, 1e-8]

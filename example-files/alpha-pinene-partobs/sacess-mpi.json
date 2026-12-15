@@ -1,6 +1,6 @@
 {
   "name": "alpha-pinene-partobs",
-  "description": "five times the serial budget (1e4, n_params * 2000 as run_AP_CUQDyn1Plus_partobs_example.m), as #23 sets for saCeSS\n100 * n_params, the dhc budget of MEIGO (ssm_localsolver.m:363); read with atoi, so no exponent\nsaCeSS options\nCeSS option: migration time\ntrue_parameters * 0.05 / * 5.0, point = 0.8 * true, matching the MATLAB runner (true = 5.93e-5, 2.96e-5, 2.05e-5, 2.75e-4, 4.0e-5)",
+  "description": "Alpha-pinene, partially observed: SaCeSS settings for MPI, with five times the serial evaluations.",
   "bounds": {
     "lb": [2.965e-06, 1.48e-06, 1.025e-06, 1.375e-05, 2.0e-06],
     "ub": [2.965e-04, 1.48e-04, 1.025e-04, 1.375e-03, 2.0e-04]
