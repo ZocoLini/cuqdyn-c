@@ -1530,8 +1530,73 @@ mod tests {
                 Some(json!(["p0 * y0", "p0 * * y1"])),
             ),
             "ode_expr.expr[1]",
-            "unable to compile",
+            "unexpected character",
         );
+    }
+
+    #[test]
+    fn bad_equations_are_rejected() {
+        // base() has two states and four parameters.
+        for (expr, reason) in [
+            ("p7 * y0", "unknown variable \"p7\""),
+            ("p0 * y2", "unknown variable \"y2\""),
+            ("p0 * zz", "unknown variable \"zz\""),
+            ("p * y0", "unknown variable \"p\""),
+            ("P0 * y0", "unknown variable \"P0\""),
+            ("p_0 * y0", "unknown variable \"p_0\""),
+            ("p01 * y0", "unknown variable \"p01\""),
+            ("p256 * y0", "unknown variable \"p256\""),
+            ("p0 * t", "unknown variable \"t\""),
+            ("_ * y0", "unknown variable \"_\""),
+            ("p0 * exp(y0)", "functions are not supported"),
+            ("(p0 * y0", "'(' is never closed"),
+            ("p0 * y0) + y1", "')' without its '('"),
+            ("(p0 * y0]", "']' without its '['"),
+            ("p0 * y0 ^ -1", "needs parentheses"),
+            ("p0 ^^ -1", "needs parentheses"),
+            ("1e-3 * y0", "numbers with an exponent"),
+            ("1.2.3 * y0", "\"1.2.3\" is not a number"),
+            (". * y0", "\".\" is not a number"),
+            ("p0 *", "missing operand or operator"),
+            ("p0, y0", "missing operand or operator"),
+            (" ", "empty expression"),
+            ("p0 y0", "unexpected character"),
+            ("p0 * y0 $", "unexpected character"),
+            ("p0 * \u{3b1}", "unexpected character"),
+        ] {
+            assert_err(
+                edit(base(), "ode_expr.expr", Some(json!(["p0 * y0", expr]))),
+                "ode_expr.expr[1]",
+                reason,
+            );
+        }
+    }
+
+    #[test]
+    fn good_equations_are_accepted() {
+        // Some of them are not finite at p = y = 0, which is not an error.
+        for expr in [
+            "p0 * y0 ^ (-1)",
+            "-y0 ^ 2 + [p0 - p3] * -y1",
+            "p0 / y0",
+            ".5 * y0 - 2. * p1",
+            "0",
+        ] {
+            let doc = edit(base(), "ode_expr.expr", Some(json!(["p0 * y0", expr])));
+            if let Err(e) = load(&doc) {
+                panic!("{}: {}", expr, e);
+            }
+        }
+    }
+
+    #[test]
+    fn equation_indices_have_a_limit() {
+        let mut doc = base();
+        doc["ode_expr"]["p_count"] = json!(300);
+        doc["ode_expr"]["expr"] = json!(["p255 * y0", "p256 * y1"]);
+        doc["bounds"] = json!({ "lb": vec![0.1; 300], "ub": vec![1.0; 300] });
+        doc["opt_solver"]["init_solutions"] = json!([vec![0.5; 300]]);
+        assert_err(doc, "ode_expr.expr[1]", "indices up to 255");
     }
 
     #[test]
@@ -1698,8 +1763,11 @@ mod tests {
         let conf = load(&edit(base(), s, Some(json!(-5.0)))).unwrap();
         assert_eq!(*conf.opt_solver().run().stopping_criteria().vtr(), -5.0);
         // The literal for -DBL_MAX reads back bit for bit.
-        let sc: StoppingCriteria =
-            parse_str("t", r#"{ "maxevaluation": 1, "vtr": -1.7976931348623157e308 }"#).unwrap();
+        let sc: StoppingCriteria = parse_str(
+            "t",
+            r#"{ "maxevaluation": 1, "vtr": -1.7976931348623157e308 }"#,
+        )
+        .unwrap();
         assert_eq!(sc.vtr().to_bits(), f64::MIN.to_bits());
         let e = parse_str::<StoppingCriteria>("t", r#"{ "maxevaluation": 1, "vtr": -1.8e308 }"#)
             .unwrap_err();
