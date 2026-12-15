@@ -21,6 +21,15 @@
 
 #define PARAMETER_TOLERANCE 1
 
+/*
+ * saCeSS splits maxevaluation over the ranks of a run, so 17 or 32 ranks on one
+ * of these small problems leave each island too few evaluations to reach the
+ * expected parameters. Under MPI each group of up to this many ranks solves the
+ * scenarios on its own instead, which still runs saCeSS (and the sequential eSS
+ * on a last group of one or two ranks).
+ */
+#define RANKS_PER_GROUP 3
+
 typedef struct
 {
     const char *model;
@@ -39,7 +48,7 @@ static const Scenario SCENARIOS[] = {
 
 static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);
 
-static void run_scenario(const Scenario *scenario)
+static void run_scenario(const Scenario *scenario, const EssComm comm)
 {
     CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model));
 
@@ -51,12 +60,23 @@ static void run_scenario(const Scenario *scenario)
     N_Vector initial_values = copy_matrix_column(yexp, 0, 0, SM_ROWS_D(yexp));
 
     N_Vector xbest = execute_ess_solver(example_sacess_conf(scenario->model), OUTPUT_PATH, texp, yexp, initial_values,
-                                        NULL, data.observed_idx, ESS_COMM_WORLD);
+                                        NULL, data.observed_idx, comm);
 
+    int ok = 1;
     for (int i = 0; i < scenario->n_parameters; ++i)
     {
-        assert(fabs(NV_Ith_S(xbest, i) - scenario->expected[i]) < PARAMETER_TOLERANCE);
+        ok = ok && fabs(NV_Ith_S(xbest, i) - scenario->expected[i]) < PARAMETER_TOLERANCE;
     }
+    if (!ok)
+    {
+        fprintf(stderr, "%s: parameters off by more than %g:", scenario->description, (double) PARAMETER_TOLERANCE);
+        for (int i = 0; i < scenario->n_parameters; ++i)
+        {
+            fprintf(stderr, " %g (expected %g)", NV_Ith_S(xbest, i), scenario->expected[i]);
+        }
+        fprintf(stderr, "\n");
+    }
+    assert(ok);
 
     N_VDestroy(xbest);
 
@@ -73,14 +93,18 @@ int main(int argc, char **argv)
 #ifdef MPI
     MPI_Init(&argc, &argv);
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+
+    MPI_Comm group_comm;
+    MPI_Comm_split(MPI_COMM_WORLD, rank / RANKS_PER_GROUP, rank, &group_comm);
 #else
     (void) argc;
     (void) argv;
+    const EssComm group_comm = ESS_COMM_WORLD;
 #endif
 
     for (int i = 0; i < N_SCENARIOS; ++i)
     {
-        run_scenario(&SCENARIOS[i]);
+        run_scenario(&SCENARIOS[i], group_comm);
 
         if (rank == 0)
         {
@@ -89,6 +113,7 @@ int main(int argc, char **argv)
     }
 
 #ifdef MPI
+    MPI_Comm_free(&group_comm);
     MPI_Finalize();
 #endif
 
