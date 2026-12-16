@@ -38,7 +38,6 @@ N_Vector execute_ess_solver(const struct SacessConf *sacess_conf, const char *pa
     exptotal = (experiment_total *) malloc(sizeof(experiment_total));
     init = 1;
     create_expetiment_struct(sacess_conf, &exptotal[0], nproc, rank, path, init, texp, yexp, initial_condition, comm);
-    logandtranslation_(&exptotal[0]);
 
     if (initial_params != NULL)
     {
@@ -64,6 +63,8 @@ N_Vector execute_ess_solver(const struct SacessConf *sacess_conf, const char *pa
 
     // The objective compares only the measured states.
     exptotal[0].observed_idx = observed_idx;
+    set_random_scales(&exptotal[0]);
+    exptotal[0].jacobian = obj_jacobian;
 
     execute_Solver(exptotal, &result, obj_func);
 

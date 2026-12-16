@@ -17,11 +17,6 @@
         #include <mpi.h>
 #endif
 
-void printtranslationmassage() {
-    printf("* TRANSLATION ENABLED: logarithmic space is enabled and there are negative values in the bounds\n");
-}
-
-
 /**
  * @brief this procedure initialize the differents output files of the program.
  * @param exp1_ void pointer for the main struct experiment_total.

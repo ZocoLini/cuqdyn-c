@@ -4,7 +4,7 @@ set(CUQDYN_TEST_SANITIZER_ENV
     "UBSAN_OPTIONS=print_stacktrace=1"
 )
 
-set(CUQDYN_MPI_TESTS test_ess_solver test_cuqdyn_algo)
+set(CUQDYN_MPI_TESTS test_ess_solver test_random_scale test_cuqdyn_algo)
 set(CUQDYN_MPI_NPROCS 1 4 17 32)
 
 if(CUQDYN_MPI)
@@ -19,6 +19,8 @@ foreach(
     test_get_matrix_cols_median
     test_ess_solver
     test_ess_obj_function
+    test_nl2sol
+    test_random_scale
     test_cuqdyn_algo
     test_context_and_config
     test_example_configs
@@ -60,6 +62,20 @@ foreach(
         )
     endif()
 endforeach()
+
+# test_random_scale looks at the solutions that sacess generates
+target_link_options(
+    test_random_scale
+    PRIVATE
+        "LINKER:--wrap=randomtonormal_"
+        "LINKER:--wrap=__common_functions_MOD_random_vector_seed"
+        "LINKER:--wrap=__common_functions_MOD_random_vector_5"
+)
+
+# test_nl2sol counts the calls of the library to obj_jacobian
+if (NOT CUQDYN_MPI)
+    target_link_options(test_nl2sol PRIVATE "LINKER:--wrap=obj_jacobian")
+endif ()
 
 add_test(
     NAME test_module_version

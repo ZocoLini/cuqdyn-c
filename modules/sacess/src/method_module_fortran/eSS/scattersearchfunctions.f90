@@ -852,7 +852,7 @@ CONTAINS
             do i = 1, 5
                 CALL random_Vector_5(exp1,temp, nvar, xl_log, xu_log, i)
                 if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0) then
-                        CALL converttonormal2(temp, nvar, opts1%useroptions%log_var )
+                        CALL randomtonormal(exp1, temp)
                 end if
                 solutions(:,i) = temp
             end do
@@ -861,7 +861,7 @@ CONTAINS
             do i = 6, sizet
                 CALL random_Vector_SEED(exp1,temp, nvar, xl_log, xu_log)
                 if (ALLOCATED(opts1 % useroptions % log_var) .and. size(opts1%useroptions%log_var) .GT. 0 ) then
-                        CALL converttonormal2(temp, nvar, opts1%useroptions%log_var )
+                        CALL randomtonormal(exp1, temp)
                 end if
                 solutions(:,i) = temp
             end do
@@ -907,7 +907,7 @@ CONTAINS
             do i = 1, 5
                 CALL random_det_Vector_5(temp, nvar, xl_log, xu_log, i, contador, matrixR)
                 if (ALLOCATED(opts1 % useroptions % log_var) .and. size(opts1%useroptions%log_var) .GT. 0) then
-                        CALL converttonormal2(temp, nvar, opts1%useroptions%log_var)
+                        CALL randomtonormal(exp1, temp)
                 end if
                 !CALL all_positive(temp)
                 solutions(:,i) = temp
@@ -918,7 +918,7 @@ CONTAINS
                 CALL random_det_Vector_SEED(temp, nvar, xl_log, xu_log, contador, matrixR)
                 
                 if (ALLOCATED(opts1 % useroptions % log_var) .and. size(opts1%useroptions%log_var) .GT. 0 ) then
-                        CALL converttonormal2(temp, nvar, opts1%useroptions%log_var )
+                        CALL randomtonormal(exp1, temp)
                 end if
                 !CALL all_positive(temp)
                 
@@ -1176,7 +1176,7 @@ CONTAINS
 
                     CALL random_Vector_SEED(exp1,newsolution, nvar, xl_log, xu_log)   
                     if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0 )  &
-                           CALL converttonormal2(newsolution, nvar, opts1%useroptions%log_var)
+                           CALL randomtonormal(exp1, newsolution)
                 else    
                     continueeval = 1
                 end if
@@ -1642,7 +1642,7 @@ CONTAINS
                         CALL random_Vector_SEED(exp1,new_refset_member, nvar, xl_log, xu_log)
                         
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0 )  &
-                                CALL converttonormal2(new_refset_member, nvar, opts1%useroptions%log_var)
+                                CALL randomtonormal(exp1, new_refset_member)
                         
                         outfunct = ssm_evalfc(   exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
@@ -1774,7 +1774,7 @@ CONTAINS
                         CALL random_det_Vector_SEED(new_refset_member, nvar, xl_log, xu_log, contador, matrixR)
                         
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0 )  &
-                                CALL converttonormal2(new_refset_member, nvar, opts1%useroptions%log_var)
+                                CALL randomtonormal(exp1, new_refset_member)
                         
                         outfunct = ssm_evalfc(   exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
@@ -2366,7 +2366,7 @@ CONTAINS
                         ALLOCATE(new_refset_member(nvar))
                         CALL random_Vector_SEED(exp1,new_refset_member, nvar, xl_log, xu_log)
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0)  &
-                                CALL converttonormal2(new_refset_member, nvar, opts1%useroptions%log_var)
+                                CALL randomtonormal(exp1, new_refset_member)
                         outfunct = ssm_evalfc(exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
                         if (outfunct%include .eq. 1) then
@@ -2441,7 +2441,7 @@ CONTAINS
                         
                         CALL random_det_Vector_SEED(new_refset_member, nvar, xl_log, xu_log, contador, matrixR)
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0)  &
-                                CALL converttonormal2(new_refset_member, nvar, opts1%useroptions%log_var)
+                                CALL randomtonormal(exp1, new_refset_member)
                         outfunct = ssm_evalfc(exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
                         if (outfunct%include .eq. 1) then

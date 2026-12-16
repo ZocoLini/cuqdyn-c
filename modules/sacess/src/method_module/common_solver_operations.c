@@ -20,57 +20,83 @@
 #include <time.h>  
 #include <limits.h>
 
-void logandtranslation_(void *exp1) {
-    int point, i;
-    experiment_total *exp;
+/// The scale to generate random values between two bounds, as in libhpcopt:
+///
+///   lower = upper                                  uniform
+///   lower < 0                                      uniform
+///   lower > 0 and upper at least 10 times bigger   uniform in the logarithm
+///   lower > 0 and upper less than 10 times bigger  uniform
+///   lower = 0 and upper >= 10 or upper <= 0.1      uniform in the logarithm, with a shift
+///   lower = 0 and upper between 0.1 and 10         uniform
+///
+/// A zero has no logarithm, so the shift is added to both bounds and taken away
+/// from the value: 1 if upper >= 10 and upper^2 if upper <= 0.1.
+/// Returns 1 for the logarithm and 0 for the normal scale.
+int random_in_log(double lower, double upper, double *shift) {
+    // An exact order of magnitude, as [0.1, 1], has to count as one
+    const double order = 10.0 * (1.0 - 1e-12);
 
-    exp = (experiment_total *) exp1;
-    
-    point = 1.0;
-    exp->test.bench.logindex = (int *) malloc( exp->test.bench.dim * sizeof (int));
-    for (i = 0; i < exp->test.bench.dim ; i++) exp->test.bench.logindex[i] = 0;
+    *shift = 0.0;
+    if (lower < 0.0 || lower == upper) return 0;
+    if (lower == 0.0) {
+        if (upper < order && upper * order > 1.0) return 0;
+        *shift = upper > 1.0 ? 1.0 : upper * upper;
+    } else if (upper < lower * order) {
+        return 0;
+    }
+    // Bounds too extreme for the logarithm
+    if (lower + *shift < DBL_MIN || !isfinite(upper + *shift)) {
+        *shift = 0.0;
+        return 0;
+    }
+    return 1;
+}
 
-    exp->test.bench.translation = 0;
-    if ((*exp).test._log == 1) {
-        for (i = 0; i < exp->test.bench.dim; i++) {
-            if ((exp->test.bench.min_dom[i] < 0.0 )) {
-                exp->test.bench.translation = 1;
-                exp->execution.transconst = (double *) malloc(exp->test.bench.dim * sizeof(double) );
-                break;
-            }
+/// Chooses the scale of each variable. Only the random solutions use it: eSS and
+/// SaCeSS work always with the normal values. The bounds must be the final ones.
+void set_random_scales(experiment_total *exp) {
+    const int dim = exp->test.bench.dim;
+    const int integers = exp->test.int_var + exp->test.bin_var;
+    int i;
+
+    exp->test.bench.logindex = (int *) calloc(dim, sizeof(int));
+    exp->test.bench.log_shift = (double *) calloc(dim, sizeof(double));
+    exp->test.bench.log_min_dom = (double *) malloc(dim * sizeof(double));
+    exp->test.bench.log_max_dom = (double *) malloc(dim * sizeof(double));
+
+    for (i = 0; i < dim; i++) {
+        const double lower = exp->test.bench.min_dom[i];
+        const double upper = exp->test.bench.max_dom[i];
+        double shift = 0.0;
+
+        // The integer and binary variables are the last ones
+        if (exp->test._log == 1 && i < dim - integers) {
+            exp->test.bench.logindex[i] = random_in_log(lower, upper, &shift);
         }
-        
-        if ((exp->execution.idp == 0)&& (exp->test.bench.translation == 1)) 
-            printtranslationmassage();
+        exp->test.bench.log_shift[i] = shift;
+        exp->test.bench.log_min_dom[i] = exp->test.bench.logindex[i] == 1 ? log(lower + shift) : lower;
+        exp->test.bench.log_max_dom[i] = exp->test.bench.logindex[i] == 1 ? log(upper + shift) : upper;
     }
+}
 
-    for (i = 0; i < exp->test.bench.dim; i++) {
-       if (( exp->test.bench.translation == 1)&&(exp->test.bench.min_dom[i] < 0.0)) exp->execution.transconst[i] = point  - (exp->test.bench.min_dom[i]);
-       else if (( exp->test.bench.translation == 1)&&(exp->test.bench.min_dom[i] >= 0.0))  exp->execution.transconst[i] = 0.0;
+/// The bounds to draw the random numbers: in logarithm for the variables that use it
+void randombounds_(void *exp1_, double *lower, double *upper) {
+    const experiment_benchmark *bench = &((experiment_total *) exp1_)->test.bench;
 
- 
-       if (exp->test.bench.translation == 1) {
-           if ( exp->execution.transconst[i] != 0 ) {
-               exp->test.bench.min_dom[i] = point; 
-               exp->test.bench.max_dom[i] = exp->test.bench.max_dom[i] + exp->execution.transconst[i];
-           }
-       }
-    }
+    memcpy(lower, bench->log_min_dom, bench->dim * sizeof(double));
+    memcpy(upper, bench->log_max_dom, bench->dim * sizeof(double));
+}
 
+/// From the random numbers drawn in those bounds to the normal values
+void randomtonormal_(void *exp1_, double *x) {
+    const experiment_benchmark *bench = &((experiment_total *) exp1_)->test.bench;
+    int i;
 
-    if ((*exp).test._log == 1) {
-          exp->test.bench.log_max_dom = (double *) malloc( exp->test.bench.dim* sizeof (double));
-          exp->test.bench.log_min_dom = (double *) malloc( exp->test.bench.dim* sizeof (double));
-
-          for (i = 0; i < exp->test.bench.dim; i++) {
-                if (exp->test.bench.min_dom[i] == 0.0) exp->test.bench.log_min_dom[i] = log(EPSILON_LOG);
-                else exp->test.bench.log_min_dom[i] = log(exp->test.bench.min_dom[i]);
-
-                if (exp->test.bench.max_dom[i] == 0.0) exp->test.bench.log_max_dom[i] = log(EPSILON_LOG);
-                else exp->test.bench.log_max_dom[i] = log(exp->test.bench.max_dom[i]);
-
-                (*exp).test.bench.logindex[i]=1;
-          }
+    for (i = 0; i < bench->dim; i++) {
+        if (bench->logindex[i] == 1) {
+            // The rounding can leave it just out of the bounds
+            x[i] = fmin(fmax(exp(x[i]) - bench->log_shift[i], bench->min_dom[i]), bench->max_dom[i]);
+        }
     }
 }
 
@@ -193,18 +219,6 @@ void converttonormal_(double *vector, int *D) {
     }
 }
 
-void converttonormal2_( double *vector, int *D, int *index) {
-    int i;
-    for (i = 0; i < *D; i++) {
-          if ( index[i] == 1 ) {
-                if (vector[i] == EPSILON_LOG) vector[i] = 0.0;
-                else     vector[i] = exp(vector[i]);
-        }
-    }
-    
-}
-
-
 void converttolog_(double *vector, int *D) {
     int i;
 
@@ -213,18 +227,6 @@ void converttolog_(double *vector, int *D) {
         else vector[i] = log(vector[i]);
     }
 }
-
-void converttolog2_(double *vector, int *D, int *index) {
-    int i;
-
-    for (i = 0; i < *D; i++) {
-	if ( index[i] == 1 ) {
-                if (vector[i] == 0.0) vector[i] = log(EPSILON_LOG);
-                else vector[i] = log(vector[i]);
-        }
-    }
-}
-
 
 void coord_transformation(double *OLD, double *New, int D, double *UB, double *LB) {
     int i;

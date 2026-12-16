@@ -169,7 +169,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
     exptotal->par_st = NULL;
 #endif
 
-    // problem. sacess scales and translates the bounds and the initial points
+    // problem. cuqdyn-c scales the bounds and the initial points
     // in place, so it gets its own copies.
     test->int_var = 0;
     test->bin_var = 0;

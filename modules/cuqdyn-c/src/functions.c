@@ -181,3 +181,60 @@ void *obj_func(double *x, void *data)
 
     return res;
 }
+
+int obj_jacobian(double *x, void *data, double *dr)
+{
+    CuqdynConf *conf = get_cuqdyn_conf(get_cuqdyn_context());
+    experiment_total *exptotal = data;
+    const int n_params = conf->ode_expr.p_count;
+    const long n_obs = SM_ROWS_D(exptotal->yexp);
+    const long cols = SM_COLUMNS_D(exptotal->yexp);
+
+    // CVODES takes the step of each parameter from its value, and a zero gives
+    // none. Finite differences do it better, because they know the bounds.
+    const experiment_benchmark *bench = &exptotal->test.bench;
+    for (int p = 0; p < n_params; ++p)
+    {
+        const double range = bench->max_dom[p] - bench->min_dom[p];
+        if (range > 0.0 && fabs(x[p]) <= DBL_EPSILON * range)
+        {
+            return 1;
+        }
+    }
+
+    // A copy, because CVODES changes the parameters while it integrates.
+    N_Vector parameters = New_Serial(n_params);
+    memcpy(NV_DATA_S(parameters), x, n_params * sizeof(sunrealtype));
+
+    Sensitivities sensitivities = {0};
+    TransposedStates result =
+            solve_ode(parameters, exptotal->initial_values, NV_Ith_S(exptotal->texp, 0), exptotal->texp, &sensitivities);
+    N_VDestroy(parameters);
+
+    if (result == NULL)
+    {
+        return 1;
+    }
+
+    int failed = 0;
+    for (int p = 0; p < n_params; ++p)
+    {
+        for (long j = 0; j < n_obs; ++j)
+        {
+            const sunrealtype weight = cuqdyn_residual_weight(&conf->cost, (int) j);
+
+            for (long i = 0; i < cols; ++i)
+            {
+                const double value = weight * sensitivity_at(sensitivities, exptotal->observed_idx[j], i, p);
+
+                dr[p * n_obs * cols + j * cols + i] = value;
+                failed |= !isfinite(value);
+            }
+        }
+    }
+
+    destroy_sensitivities(sensitivities);
+    SUNMatDestroy(result);
+
+    return failed;
+}

@@ -389,6 +389,8 @@ pub struct OptSolver {
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Run {
+    /// 1: the bounds of each variable say if its random solutions are generated
+    /// in logarithm (random_in_log in sacess). 0: all of them are uniform.
     #[get = "pub"]
     #[serde(default = "one", deserialize_with = "de_int")]
     pub(crate) log_scale: c_int,
@@ -635,7 +637,9 @@ pub struct SolverFile {
 
 // --- Parsing ---------------------------------------------------------------------
 
-const LOCAL_SOLVERS: [&str; 2] = ["dhc", "nl2sol.dn2fb"];
+/// nl2sol.dn2gb uses the Jacobian, calculated from the sensitivities of the model, and nl2sol.dn2fb
+/// finite differences.
+const LOCAL_SOLVERS: [&str; 3] = ["dhc", "nl2sol.dn2gb", "nl2sol.dn2fb"];
 
 fn read_file(file: &str) -> Result<String, ConfigError> {
     let text = fs::read_to_string(Path::new(file))
@@ -1044,13 +1048,6 @@ fn check_string(path: &str, s: &str) -> Result<(), Invalid> {
 }
 
 fn check_local_solver(path: &str, solver: &str) -> Result<(), Invalid> {
-    if solver == "nl2sol.dn2gb" {
-        return invalid(
-            path,
-            "nl2sol.dn2gb needs an analytic Jacobian, which cuqdyn does not provide; use \
-             nl2sol.dn2fb",
-        );
-    }
     if !LOCAL_SOLVERS.contains(&solver) {
         return invalid(
             path,
@@ -2079,15 +2076,12 @@ mod tests {
             &format!("{}.solver", l),
             "must be one of",
         );
-        assert_err(
-            edit(
-                base(),
-                &format!("{}.solver", l),
-                Some(json!("nl2sol.dn2gb")),
-            ),
+        load(&edit(
+            base(),
             &format!("{}.solver", l),
-            "Jacobian",
-        );
+            Some(json!("nl2sol.dn2gb")),
+        ))
+        .unwrap();
         assert_err(
             edit(base(), &format!("{}.finish", l), Some(json!("x"))),
             &format!("{}.finish", l),

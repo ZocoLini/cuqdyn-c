@@ -148,16 +148,10 @@ CONTAINS
         CALL check_output_obj_funct(problem1, opts1,common_vars%status, nconst)
 
 
-        ! PASAMOS A LOGARITMO
+        ! LIMITES PARA GENERAR SOLUCIONES ALEATORIAS, EN LOGARITMO SEGUN LA VARIABLE
         ALLOCATE(xl_log(size(problem1%XL)))
         ALLOCATE(xu_log(size(problem1%XU)))
-        xl_log = problem1%XL
-        xu_log = problem1%XU
-
-        if (ALLOCATED(opts1%useroptions%log_var)) then    
-            CALL converttolog2(xl_log, common_vars%nvar,opts1%useroptions%log_var)
-            CALL converttolog2(xu_log, common_vars%nvar,opts1%useroptions%log_var)
-        end if
+        CALL randombounds(exp1, xl_log, xu_log)
 
         CALL build_aux_local_search(problem1,local_solver_var, opts1, exp1)
         CALL sizeseriallize(common_vars%nvar, nconst, common_vars%sizeser)
@@ -596,7 +590,6 @@ CONTAINS
         outresult = 1
         results%timetotal = REAL(cputime1,KIND=C_DOUBLE)
         fbest=fbest_new
-        CALL detranslationinterface( xbest, exp1 )
         CALL printmasterocurrencesend( exp1, migration_master%ocurrences_send, common_vars%NPROC, 1, &
         opts1%globaloptions%dim_refset, &
                         opts1%localoptions%n2,opts1%localoptions%balance)

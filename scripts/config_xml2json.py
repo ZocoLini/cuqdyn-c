@@ -31,7 +31,7 @@ JSON_NUM_RE = re.compile(r"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$")
 
 RESIDUAL_MODELS = ("none", "known_sigma", "state_weights")
 PARAMETERIZATIONS = ("natural", "log")
-LOCAL_SOLVERS = ("dhc", "nl2sol.dn2fb")
+LOCAL_SOLVERS = ("dhc", "nl2sol.dn2gb", "nl2sol.dn2fb")
 METHODS = {"ScatterSearch": "eSS_seq", "saCeSS": "SaCeSS"}
 PARALLELIZATIONS = ("cooperative", "island")
 
@@ -413,7 +413,7 @@ def convert_local_options(method, mp):
     if solver not in LOCAL_SOLVERS:
         fail(
             lp + "/solver",
-            "{!r} is not supported; use dhc or nl2sol.dn2fb".format(solver),
+            "{!r} is not supported; use dhc, nl2sol.dn2gb or nl2sol.dn2fb".format(solver),
         )
     local_items = [("solver", solver)]
     optional_int(local_items, lo, "tol", lp, k + "tol")
@@ -431,7 +431,7 @@ def convert_local_options(method, mp):
         if finish not in LOCAL_SOLVERS:
             fail(
                 lp + "/finish",
-                "{!r} is not supported; use dhc or nl2sol.dn2fb".format(finish),
+                "{!r} is not supported; use dhc, nl2sol.dn2gb or nl2sol.dn2fb".format(finish),
             )
         local_items.append(("finish", finish))
     optional_int(local_items, lo, "bestx", lp, k + "bestx")

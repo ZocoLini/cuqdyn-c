@@ -177,7 +177,7 @@ MODULE common_functions
 
         DO i=1,D
             random = RETURN_RANDOM_NUMBER(exp1)
-            random = (random + REAL(cont,SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) ) / 5d0
+            random = (random + REAL(cont,SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) - 1d0) / 5d0
             X(i) = (Xu(i)-Xl(i))*random+Xl(i)
         END DO
 

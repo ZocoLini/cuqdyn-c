@@ -639,7 +639,7 @@ SUBROUTINE adaptation_configuration( exp1,opts1,problem1,refset,common_vars, fbe
                         ALLOCATE(new_refset_member(common_vars%nvar))
                         CALL random_Vector_SEED(exp1,new_refset_member, common_vars%nvar, xl_log, xu_log)
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0)  &
-                                CALL converttonormal(new_refset_member, common_vars%nvar)
+                                CALL randomtonormal(exp1, new_refset_member)
                         outfunct = ssm_evalfc(exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
                         if (outfunct%include .eq. 1) then
@@ -1015,7 +1015,7 @@ END SUBROUTINE
 
                     CALL random_Vector_SEED(exp1,newsolution, nvar, xl_log, xu_log)   
                     if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0 )  &
-                           CALL converttonormal2(newsolution, nvar, opts1%useroptions%log_var)
+                           CALL randomtonormal(exp1, newsolution)
                     call destroy_outfuction(outfunct1_VECTOR(i))
                 else
                     continueeval = 1

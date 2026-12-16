@@ -57,9 +57,13 @@ extern "C" {
         int current_bench;
         double *min_dom;
         double *max_dom;
+        /// Bounds to generate random values, in logarithm for the variables of logindex
         double *log_min_dom;
         double *log_max_dom;
+        /// 1 for the variables whose random values are generated in logarithm
         int * logindex;
+        /// What those variables add to their bounds before the logarithm
+        double *log_shift;
         int idtype;
         int estime_init_cond;
         double *CL;
@@ -67,7 +71,6 @@ extern "C" {
         int dim;
         const char* type;
         double *BestSol;
-        int translation;
 	int openmp;
 	double **X0;
 	double *F0;
@@ -238,7 +241,6 @@ extern "C" {
         int rep;
         int initpath;
         int iteration;
-        double *transconst;
 #ifdef MPI
         /// Every MPI call of the run goes through it, never MPI_COMM_WORLD.
         MPI_Comm comm;
@@ -313,6 +315,9 @@ extern "C" {
         SUNMatrix yexp;
         N_Vector initial_values;
         int *observed_idx;
+        /// Jacobian of the residuals at x, n_residuals x dim by columns, for nl2sol.dn2gb. data is this
+        /// struct. Returns 0 if it was calculated. NULL: the solver uses finite differences.
+        int (*jacobian)(double *x, void *data, double *dr);
     }experiment_total;
 
     typedef struct {
