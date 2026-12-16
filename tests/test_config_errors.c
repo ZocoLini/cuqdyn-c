@@ -64,19 +64,21 @@ static void check_warnings(void)
     CuqDynContext context = init_cuqdyn_context_from_file(example_file("logistic", "ess_cuqdyn.json"), NULL);
     assert(context != NULL);
     SacessConf conf = *get_sacess_conf(context);
-    assert(cuqdyn_print_config_warnings(&conf, stdout) == 0);
+    assert(cuqdyn_print_config_warnings(&conf, false, stdout) == 0);
     conf.dim_ref = 10;
-    assert(cuqdyn_print_config_warnings(&conf, stdout) == 0);
+    assert(cuqdyn_print_config_warnings(&conf, false, stdout) == 0);
     conf.has_parallelization = 1;
-    assert(cuqdyn_print_config_warnings(&conf, stdout) == 1);
+    assert(cuqdyn_print_config_warnings(&conf, false, stdout) == 1);
     destroy_cuqdyn_context(context);
 
     context = init_cuqdyn_context_from_file(example_file("logistic", "sacess_cuqdyn.json"), NULL);
     assert(context != NULL);
     conf = *get_sacess_conf(context);
-    assert(cuqdyn_print_config_warnings(&conf, stdout) == 0);
+    assert(cuqdyn_print_config_warnings(&conf, true, stdout) == 0);
     conf.dim_ref = 10;
-    assert(cuqdyn_print_config_warnings(&conf, stdout) == 1);
+    assert(cuqdyn_print_config_warnings(&conf, true, stdout) == 1);
+    // Without parallel_fits and sacess_workers it runs the eSS, which does use it.
+    assert(cuqdyn_print_config_warnings(&conf, false, stdout) == 0);
     destroy_cuqdyn_context(context);
 }
 
@@ -110,6 +112,12 @@ static void check_process_split(void)
     check_groups(0, 3, 120, 30, 30, "");
     // One process each: the sequential eSS
     check_groups(12, 0, 12, 30, 12, "");
+
+    const ParallelOptions automatic = {0, 0};
+    const ParallelOptions only_fits = {4, 0};
+    assert(!cuqdyn_uses_sacess(&automatic, 120, 30));
+    assert(!cuqdyn_uses_sacess(&only_fits, 4, 4));
+    assert(cuqdyn_uses_sacess(&only_fits, 16, 4));
 
     check_groups(0, 3, 3, 30, 0, "Use mpirun -np 4");
     check_groups(4, 3, 12, 30, 0, "Use mpirun -np 16");

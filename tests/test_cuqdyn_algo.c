@@ -50,6 +50,13 @@ static void run_scenario(const Scenario *scenario, int rank)
 
     CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file, NULL);
 
+#ifdef MPI
+    // SaCeSS when the processes can be split into groups of 4, the sequential eSS otherwise.
+    int nproc;
+    MPI_Comm_size(MPI_COMM_WORLD, &nproc);
+    get_cuqdyn_conf(context)->parallel.sacess_workers = nproc % 4 == 0 ? 3 : 0;
+#endif
+
     CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, output_file);
 
     // Under MPI only rank 0 gathers the leave-one-out ensemble and builds the

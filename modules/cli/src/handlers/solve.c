@@ -50,15 +50,16 @@ int handle_solve(int argc, char *argv[])
     int parallel_fits = -1;
     int sacess_workers = -1;
 
-    // getopt_long_only, because plain getopt would read -sw as -s with "w".
+    // getopt_long_only, so that -pf and -sw are options of two letters.
     static const struct option long_options[] = {
             {"parallel-fits", required_argument, NULL, 'p'},
+            {"pf", required_argument, NULL, 'p'},
             {"sacess-workers", required_argument, NULL, 'w'},
             {"sw", required_argument, NULL, 'w'},
             {NULL, 0, NULL, 0},
     };
 
-    while ((opt = getopt_long_only(argc, argv, "d:c:s:o:f:p:", long_options, NULL)) != -1)
+    while ((opt = getopt_long_only(argc, argv, "d:c:s:o:f:", long_options, NULL)) != -1)
     {
         switch (opt)
         {

@@ -82,7 +82,7 @@ int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sac
     return 0;
 }
 
-int cuqdyn_print_config_warnings(const struct SacessConf *sacess, FILE *out)
+int cuqdyn_print_config_warnings(const struct SacessConf *sacess, const bool runs_sacess, FILE *out)
 {
     int n = 0;
 
@@ -92,7 +92,7 @@ int cuqdyn_print_config_warnings(const struct SacessConf *sacess, FILE *out)
                 "WARNING: eSS_seq is a sequential solver: the settings in opt_solver.parallelization are not used\n");
         n++;
     }
-    if (sacess->method == SACESS_METHOD_SACESS && sacess->dim_ref != -1)
+    if (runs_sacess && sacess->dim_ref != -1)
     {
         fprintf(out, "WARNING: SaCeSS gives every process its own population size: "
                      "opt_solver.method.global_search.dim_pop is not used\n");
@@ -141,8 +141,8 @@ long cuqdyn_fit_groups(const ParallelOptions *options, const long nproc, const l
         {
             snprintf(msg, msg_len,
                      "sacess_workers: %ld workers + 1 coordinator are %ld processes for each SaCeSS, but the run has "
-                     "%ld. Use mpirun -np %ld or a multiple of it",
-                     workers, size, nproc, size);
+                     "%ld. Use mpirun -np %ld or a multiple of it, %ld at most",
+                     workers, size, nproc, size, refits * size);
             return 0;
         }
 
@@ -178,44 +178,26 @@ long cuqdyn_fit_groups(const ParallelOptions *options, const long nproc, const l
     return fits;
 }
 
-/// What a fit on this many processes runs.
-static const char *describe_fit(const long processes, char *text, const size_t len)
+bool cuqdyn_uses_sacess(const ParallelOptions *options, const long nproc, const long groups)
 {
-    if (processes > SACESS_MIN_WORKERS)
-    {
-        snprintf(text, len, "SaCeSS (%ld workers + 1 coordinator)", processes - 1);
-    }
-    else if (processes > 1)
-    {
-        snprintf(text, len, "sequential eSS (1 process, %ld idle)", processes - 1);
-    }
-    else
-    {
-        snprintf(text, len, "sequential eSS (1 process)");
-    }
-    return text;
+    return (options->parallel_fits != 0 || options->sacess_workers != 0) && nproc / groups > SACESS_MIN_WORKERS;
 }
 
-void cuqdyn_print_fit_groups(const long nproc, const long refits, const long groups, FILE *out)
+void cuqdyn_print_fit_groups(const long nproc, const long refits, const long groups, const bool sacess, FILE *out)
 {
-    char text[96];
-    const long smallest = nproc / groups;
-    const long bigger_groups = nproc % groups;
+    if (sacess)
+    {
+        fprintf(out, "Full-data fit: SaCeSS (%ld workers + 1 coordinator)\n", nproc - 1);
+        fprintf(out, "Leave-one-out refits: %ld, %ld at a time, each with SaCeSS (%ld workers + 1 coordinator)\n",
+                refits, groups, nproc / groups - 1);
+        return;
+    }
 
-    fprintf(out, "Full-data fit: %s\n", describe_fit(nproc, text, sizeof(text)));
-    fprintf(out, "Leave-one-out refits: %ld, %ld at a time, ", refits, groups);
-    if (bigger_groups != 0)
+    fprintf(out, "Full-data fit: sequential eSS\n");
+    fprintf(out, "Leave-one-out refits: %ld, %ld at a time, each with sequential eSS\n", refits, groups);
+    if (nproc > groups)
     {
-        fprintf(out, "%ld with %s and ", bigger_groups, describe_fit(smallest + 1, text, sizeof(text)));
-        fprintf(out, "%ld with %s\n", groups - bigger_groups, describe_fit(smallest, text, sizeof(text)));
+        fprintf(out, "%ld process(es) not used: there are only %ld refits\n", nproc - groups, refits);
     }
-    else
-    {
-        fprintf(out, "each with %s\n", describe_fit(smallest, text, sizeof(text)));
-    }
-    if (smallest <= SACESS_MIN_WORKERS)
-    {
-        fprintf(out, "SaCeSS needs at least %d workers + 1 coordinator in each fit. Use --sacess-workers to get them.\n",
-                SACESS_MIN_WORKERS);
-    }
+    fprintf(out, "To run SaCeSS, use --sacess-workers (%d or more)\n", SACESS_MIN_WORKERS);
 }

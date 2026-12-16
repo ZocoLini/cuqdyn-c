@@ -44,7 +44,7 @@ refuse() { # text conf arguments...
   [ ! -e "$TMP/out$RUN" ] || fail "it left its output directory: $*"
 }
 
-refuse "--parallel-fits must be" "$TMP/auto.json" -p 0
+refuse "--parallel-fits must be" "$TMP/auto.json" -pf 0
 refuse "--sacess-workers must be" "$TMP/auto.json" -sw 3x
 
 if [ $# = 1 ]; then
@@ -54,22 +54,27 @@ if [ $# = 1 ]; then
 fi
 
 ONE="10, 1 at a time, each with SaCeSS (3 workers + 1 coordinator)"
-FOUR="10, 4 at a time, each with sequential eSS (1 process)"
+FOUR="10, 4 at a time, each with sequential eSS"
 
 sed 's/"parallelization": {/&\n      "parallel_fits": 1,\n      "sacess_workers": 3,/' \
   "$TMP/auto.json" >"$TMP/split.json"
 
+# Without the options every fit runs the sequential eSS
 expect "$FOUR" "$TMP/auto.json"
+grep -qF "Full-data fit: sequential eSS" "$TMP/log" || fail "the full-data fit does not run eSS"
+cp "$TMP/out$RUN/cuqdyn-results.txt" "$TMP/four.txt"
+expect "$FOUR" "$TMP/auto.json" -pf 4
+cmp "$TMP/four.txt" "$TMP/out$RUN/cuqdyn-results.txt" || fail "-pf 4 does not give the same results"
 expect "$ONE" "$TMP/auto.json" -sw 3
 expect "$ONE" "$TMP/auto.json" --parallel-fits 1
 expect "$ONE" "$TMP/split.json"
 # The arguments take priority over the file
 expect "$FOUR" "$TMP/split.json" --parallel-fits=4 --sacess-workers=auto
-expect "$FOUR" "$TMP/split.json" -p auto -sw auto
-refuse "Use mpirun -np 8" "$TMP/split.json" -p 2
+expect "$FOUR" "$TMP/split.json" -pf auto -sw auto
+refuse "Use mpirun -np 8" "$TMP/split.json" -pf 2
 
 refuse "at least 3 workers, got 2" "$TMP/auto.json" -sw 2
 refuse "Use mpirun -np 5" "$TMP/auto.json" -sw 4
-refuse "1 worker(s) + 1 coordinator" "$TMP/auto.json" -p 2
+refuse "1 worker(s) + 1 coordinator" "$TMP/auto.json" -pf 2
 
 echo "PASSED"

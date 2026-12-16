@@ -1,6 +1,7 @@
 #ifndef RUN_CONFIG_H
 #define RUN_CONFIG_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 
@@ -27,25 +28,29 @@ int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sac
 
 /*
  * Number of groups the nproc processes of an MPI run are split into, one
- * leave-one-out refit at a time each. With both options on auto it is
- * min(refits, nproc), and the groups can differ in one process. Otherwise every
+ * leave-one-out refit at a time each. With both options on auto every fit runs
+ * the sequential eSS, and the groups are min(refits, nproc). Otherwise every
  * group has the same size and all the processes are used: a SaCeSS run takes
- * sacess_workers + 1 processes, the last one for the coordinator, so nproc must
+ * sacess_workers + 1 processes, the first one for the coordinator, so nproc must
  * be parallel_fits * (sacess_workers + 1). With parallel_fits alone the workers
- * are calculated, and as many refits as processes means the sequential eSS.
+ * are calculated, and as many fits as processes means the sequential eSS.
  * Returns 0 if that is not possible, with the reason and the number of
  * processes to use in msg.
  */
 long cuqdyn_fit_groups(const ParallelOptions *options, long nproc, long refits, char *msg, size_t msg_len);
 
-/// Prints to out how many processes each fit gets and the solver it runs. Only
-/// one rank should call it.
-void cuqdyn_print_fit_groups(long nproc, long refits, long groups, FILE *out);
+/// Whether the fits of that split run SaCeSS, the full-data one included, or the
+/// sequential eSS, which takes one process for each fit.
+bool cuqdyn_uses_sacess(const ParallelOptions *options, long nproc, long groups);
+
+/// Prints to out the solver and the processes of each fit. Only one rank should
+/// call it.
+void cuqdyn_print_fit_groups(long nproc, long refits, long groups, bool sacess, FILE *out);
 
 /*
- * Prints to out the settings that the chosen solver does not use. Returns how
- * many there were. Only one rank should call it.
+ * Prints to out the settings that the chosen solver does not use; runs_sacess as
+ * given by cuqdyn_uses_sacess. Returns how many there were. Only one rank should call it.
  */
-int cuqdyn_print_config_warnings(const struct SacessConf *sacess, FILE *out);
+int cuqdyn_print_config_warnings(const struct SacessConf *sacess, bool runs_sacess, FILE *out);
 
 #endif // RUN_CONFIG_H
