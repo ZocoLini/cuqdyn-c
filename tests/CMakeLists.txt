@@ -66,6 +66,27 @@ add_test(
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_module_version.sh
 )
 
+set(cli_conf ess_cuqdyn.json)
+if(CUQDYN_MPI)
+    set(cli_conf sacess_cuqdyn.json)
+    set(cli_launch
+        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 3 --oversubscribe
+    )
+endif()
+add_test(
+    NAME test_output_dir
+    COMMAND
+        bash ${CMAKE_CURRENT_SOURCE_DIR}/test_output_dir.sh
+        ${CMAKE_SOURCE_DIR}/example-files/logistic ${cli_conf} ${cli_launch}
+        $<TARGET_FILE:cli>
+)
+if(CUQDYN_SANITIZE)
+    set_tests_properties(
+        test_output_dir
+        PROPERTIES ENVIRONMENT "${CUQDYN_TEST_SANITIZER_ENV}"
+    )
+endif()
+
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(

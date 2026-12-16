@@ -1,11 +1,14 @@
 #include "handlers/solve.h"
 
 #include <config.h>
+#include <errno.h>
 #include <nvector/nvector_serial.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sunmatrix/sunmatrix_dense.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "cuqdyn.h"
@@ -16,11 +19,15 @@
 #endif
 
 int handle_solve(int argc, char *argv[]);
+bool create_output_dir(const char *path);
+void remove_empty_output_dir(void);
 void print_matrix(SUNMatrix mat, FILE *output_file, char *name);
 void print_transposed_matrix(TransposedStates mat, FILE *output_file, char *name);
 void print_vector(N_Vector vec, FILE *output_file, char *name);
 void print_observed_idx(const CuqdynResult *result, FILE *output_file);
 void print_uq_bands(const UqBands *bands, FILE *output_file, const char *suffix);
+
+static const char *created_output_dir = NULL;
 
 Handler create_solve_handler()
 {
@@ -107,6 +114,20 @@ int handle_solve(int argc, char *argv[])
     int nproc = 1;
 #endif
 
+    // Only rank 0 creates the directory, the rest wait for the result.
+    int output_ready = rank == 0 ? create_output_dir(output_dir) : 0;
+#ifdef MPI
+    MPI_Bcast(&output_ready, 1, MPI_INT, 0, MPI_COMM_WORLD);
+#endif
+
+    if (!output_ready)
+    {
+#ifdef MPI
+        MPI_Finalize();
+#endif
+        return rank == 0 ? 1 : 0;
+    }
+
     CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, output_dir);
 
     if (cuqdyn_result == NULL)
@@ -176,6 +197,60 @@ int handle_solve(int argc, char *argv[])
 #endif
 
     return 0;
+}
+
+/*
+ * Creates the output directory, and its parents if needed. It must not exist:
+ * the results of a previous run are never overwritten.
+ */
+bool create_output_dir(const char *path)
+{
+    char *dir = strdup(path);
+    if (dir == NULL)
+    {
+        fprintf(stderr, "ERROR: cannot create the output directory %s: %s\n", path, strerror(errno));
+        return false;
+    }
+
+    size_t len = strlen(dir);
+    while (len > 1 && dir[len - 1] == '/')
+        dir[--len] = '\0';
+
+    // If a parent cannot be created, the last mkdir fails and reports it.
+    for (size_t i = 1; i < len; i++)
+    {
+        if (dir[i] == '/')
+        {
+            dir[i] = '\0';
+            mkdir(dir, 0777);
+            dir[i] = '/';
+        }
+    }
+
+    const bool created = mkdir(dir, 0777) == 0;
+    if (!created && errno == EEXIST)
+        fprintf(stderr, "ERROR: the output directory %s is already used. Choose another one with -o.\n", path);
+    else if (!created)
+        fprintf(stderr, "ERROR: cannot create the output directory %s: %s\n", path, strerror(errno));
+
+    free(dir);
+
+    if (created)
+    {
+        created_output_dir = path;
+        atexit(remove_empty_output_dir);
+    }
+    return created;
+}
+
+/*
+ * A run that fails before writing anything leaves no directory, so the same -o
+ * can be used again. It runs at exit because the algorithm may call exit().
+ */
+void remove_empty_output_dir(void)
+{
+    // rmdir does nothing if there is any file inside.
+    rmdir(created_output_dir);
 }
 
 /*

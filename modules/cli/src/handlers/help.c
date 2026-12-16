@@ -33,7 +33,7 @@ int handle_help(int argc, char *argv[])
                                "    |                 |-s opt_solver.json\n"
                                " -d               | Str  | Path to the data file (Supports text and .mat files)        "
                                "    |                 |-d data/lotka_volterra.txt\n"
-                               " -o               | Str  | Defines the output folder for the results                   "
+                               " -o               | Str  | Output folder, created by the program. It must not exist    "
                                "    | output/         |-o output\n"
                                "\n"
                                "Usage: %s <command> [options]...\n";
