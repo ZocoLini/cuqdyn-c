@@ -102,18 +102,24 @@ static void check_process_split(void)
     check_groups(0, 0, 3, 30, 3, "");
     check_groups(0, 0, 100, 30, 30, "");
 
-    check_groups(4, 3, 12, 30, 4, "");
-    check_groups(1, 3, 3, 30, 1, "");
-    check_groups(12, 1, 12, 30, 12, "");
-    check_groups(4, 0, 12, 30, 4, "");
-    check_groups(0, 3, 12, 30, 4, "");
+    // 3 workers + 1 coordinator each
+    check_groups(4, 3, 16, 30, 4, "");
+    check_groups(1, 3, 4, 30, 1, "");
+    check_groups(0, 3, 16, 30, 4, "");
+    check_groups(4, 0, 16, 30, 4, "");
+    check_groups(0, 3, 120, 30, 30, "");
+    // One process each: the sequential eSS
+    check_groups(12, 0, 12, 30, 12, "");
 
-    check_groups(4, 3, 10, 30, 0, "parallel_fits x sacess_workers");
-    check_groups(4, 0, 10, 30, 0, "parallel_fits");
-    check_groups(0, 3, 10, 30, 0, "sacess_workers");
-    check_groups(0, 12, 3, 30, 0, "sacess_workers");
-    check_groups(31, 1, 31, 30, 0, "parallel_fits");
-    check_groups(0, 3, 93, 30, 0, "parallel_fits");
+    check_groups(0, 3, 3, 30, 0, "Use mpirun -np 4");
+    check_groups(4, 3, 12, 30, 0, "Use mpirun -np 16");
+    check_groups(0, 2, 3, 30, 0, "at least 3 workers, got 2");
+    check_groups(3, 1, 6, 30, 0, "at least 3 workers, got 1");
+    check_groups(1, 0, 3, 30, 0, "2 worker(s) + 1 coordinator");
+    check_groups(4, 0, 12, 30, 0, "Use mpirun -np 16");
+    check_groups(4, 0, 10, 30, 0, "Use mpirun -np 16");
+    check_groups(31, 0, 31, 30, 0, "only 30 refits");
+    check_groups(0, 3, 124, 30, 0, "Use mpirun -np 120");
 }
 
 int main()

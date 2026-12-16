@@ -525,7 +525,7 @@ pub struct Parallelization {
     #[get = "pub"]
     #[serde(default, deserialize_with = "auto_int")]
     pub(crate) parallel_fits: Option<c_int>,
-    /// Processes of each of those refits.
+    /// Workers of the SaCeSS run of each of those refits, without its coordinator.
     #[get = "pub"]
     #[serde(default, deserialize_with = "auto_int")]
     pub(crate) sacess_workers: Option<c_int>,

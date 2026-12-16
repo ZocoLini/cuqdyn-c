@@ -16,7 +16,11 @@ extern "C"
 // NEW: Fixed wrong header and function implementations. GCC was doing wrong optimizations due to this
 
 #include <method_module/structure_paralleltestbed.h>
-    int execute_Solver(experiment_total *, result_solver *, void *function(double *, void *));
+    /// The fewest workers a saCeSS run takes. Its first process is the coordinator,
+/// which does not search, so a run needs one process more than this.
+#define SACESS_MIN_WORKERS 3
+
+int execute_Solver(experiment_total *, result_solver *, void *function(double *, void *));
     int execute_serial_solver(experiment_total *, result_solver *, long, double, void *function(double *, void *));
     int execute_parallel_solver(experiment_total *, result_solver *, long, double, void *function(double *, void *));
 

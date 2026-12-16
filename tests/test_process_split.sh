@@ -1,6 +1,6 @@
 #!/bin/bash
 # parallel_fits and sacess_workers, from the file and from the arguments. The
-# command of an MPI build runs with 3 processes.
+# command of an MPI build runs with 4 processes.
 # Usage: test_process_split.sh EXAMPLE_DIR CONF_NAME COMMAND...
 set -euo pipefail
 
@@ -53,19 +53,23 @@ if [ $# = 1 ]; then
   exit 0
 fi
 
-ONE="10, 1 at a time, SaCeSS, 3 process(es) each"
-THREE="10, 3 at a time, sequential eSS, 1 process(es) each"
+ONE="10, 1 at a time, each with SaCeSS (3 workers + 1 coordinator)"
+FOUR="10, 4 at a time, each with sequential eSS (1 process)"
 
 sed 's/"parallelization": {/&\n      "parallel_fits": 1,\n      "sacess_workers": 3,/' \
   "$TMP/auto.json" >"$TMP/split.json"
 
-expect "$THREE" "$TMP/auto.json"
+expect "$FOUR" "$TMP/auto.json"
 expect "$ONE" "$TMP/auto.json" -sw 3
 expect "$ONE" "$TMP/auto.json" --parallel-fits 1
 expect "$ONE" "$TMP/split.json"
 # The arguments take priority over the file
-expect "$THREE" "$TMP/split.json" --parallel-fits=3 --sacess-workers=1
-expect "$THREE" "$TMP/split.json" -p auto -sw auto
-refuse "3 x 3 needs 9 processes, but the run has 3" "$TMP/split.json" -p 3
+expect "$FOUR" "$TMP/split.json" --parallel-fits=4 --sacess-workers=auto
+expect "$FOUR" "$TMP/split.json" -p auto -sw auto
+refuse "Use mpirun -np 8" "$TMP/split.json" -p 2
+
+refuse "at least 3 workers, got 2" "$TMP/auto.json" -sw 2
+refuse "Use mpirun -np 5" "$TMP/auto.json" -sw 4
+refuse "1 worker(s) + 1 coordinator" "$TMP/auto.json" -p 2
 
 echo "PASSED"

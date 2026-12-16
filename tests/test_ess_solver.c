@@ -26,9 +26,9 @@
  * of these small problems leave each island too few evaluations to reach the
  * expected parameters. Under MPI each group of up to this many ranks solves the
  * scenarios on its own instead, which still runs saCeSS (and the sequential eSS
- * on a last group of one or two ranks).
+ * on a last group of one to three ranks).
  */
-#define RANKS_PER_GROUP 3
+#define RANKS_PER_GROUP 4
 
 typedef struct
 {

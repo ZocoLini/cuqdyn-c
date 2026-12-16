@@ -25,17 +25,16 @@
 int cuqdyn_check_run_config(const CuqdynConf *conf, const struct SacessConf *sacess, const CuqdynData *data, char *msg,
                             size_t msg_len);
 
-/// saCeSS needs at least this many processes; with fewer, execute_Solver
-/// (sacess/src/method_module/solversinterface.c) runs the sequential eSS.
-#define SACESS_MIN_PROCESSES 3
-
 /*
  * Number of groups the nproc processes of an MPI run are split into, one
  * leave-one-out refit at a time each. With both options on auto it is
  * min(refits, nproc), and the groups can differ in one process. Otherwise every
- * group has the same size and all the processes are used: the option left on
- * auto comes from the other one, and parallel_fits * sacess_workers must be
- * nproc. Returns 0 if that is not possible, with the reason in msg.
+ * group has the same size and all the processes are used: a SaCeSS run takes
+ * sacess_workers + 1 processes, the last one for the coordinator, so nproc must
+ * be parallel_fits * (sacess_workers + 1). With parallel_fits alone the workers
+ * are calculated, and as many refits as processes means the sequential eSS.
+ * Returns 0 if that is not possible, with the reason and the number of
+ * processes to use in msg.
  */
 long cuqdyn_fit_groups(const ParallelOptions *options, long nproc, long refits, char *msg, size_t msg_len);
 

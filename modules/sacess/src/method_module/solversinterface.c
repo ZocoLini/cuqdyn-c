@@ -116,12 +116,11 @@ int execute_Solver(experiment_total *exp1, result_solver *result, void *(*functi
     // }
 
     // In an MPI build sacess runs over the group of ranks the caller hands each
-    // run, see execution.comm. The parallel methods need more than two of them:
-    // with two, one would be the master and the other its only slave. Below
-    // that the first rank runs the sequential eSS alone and hands its result to
-    // the others. The config itself cannot ask for it, see load_configuration.
+    // run, see execution.comm. The parallel methods need SACESS_MIN_WORKERS of
+    // them and one more, the coordinator. Below that the first rank runs the
+    // sequential eSS alone and hands its result to the others. The config itself cannot ask for it, see load_configuration.
 #ifdef MPI
-    if (exp1->execution.NPROC > 2 && exp1->methodScatterSearch != NULL)
+    if (exp1->execution.NPROC > SACESS_MIN_WORKERS && exp1->methodScatterSearch != NULL)
     {
         // Each run gets its own copy of the group. The ranks keep sending stop
         // messages after the others have stopped listening, and on the shared

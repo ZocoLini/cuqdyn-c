@@ -5,7 +5,7 @@ set(CUQDYN_TEST_SANITIZER_ENV
 )
 
 set(CUQDYN_MPI_TESTS test_ess_solver test_cuqdyn_algo)
-set(CUQDYN_MPI_NPROCS 1 3 17 32)
+set(CUQDYN_MPI_NPROCS 1 4 17 32)
 
 if(CUQDYN_MPI)
     find_package(MPI REQUIRED COMPONENTS C)
@@ -70,7 +70,7 @@ set(cli_conf ess_cuqdyn.json)
 if(CUQDYN_MPI)
     set(cli_conf sacess_cuqdyn.json)
     set(cli_launch
-        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 3 --oversubscribe
+        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4 --oversubscribe
     )
 endif()
 add_test(

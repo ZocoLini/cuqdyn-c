@@ -66,7 +66,7 @@ typedef struct
 {
     /// Refits running at the same time.
     int parallel_fits;
-    /// Processes of each of those refits.
+    /// Workers of the SaCeSS run of each of those refits, without its coordinator.
     int sacess_workers;
 } ParallelOptions;
 
