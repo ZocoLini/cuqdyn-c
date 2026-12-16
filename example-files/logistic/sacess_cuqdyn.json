@@ -16,7 +16,10 @@
     ]
   },
   "cuqdyn-c_options": {
-    "alp": 0.05
+    "alp": 0.05,
+    "cost": {
+      "residual_model": "none"
+    }
   },
   "opt_solver": {
     "run": {

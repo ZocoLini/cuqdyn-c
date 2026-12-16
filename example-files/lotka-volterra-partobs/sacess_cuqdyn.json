@@ -19,8 +19,7 @@
     "alp": 0.025,
     "cost": {
       "residual_model": "known_sigma",
-      "sigma": [2.4531439541663325],
-      "sigma_is_known": true
+      "sigma": [2.4531439541663325]
     }
   },
   "opt_solver": {

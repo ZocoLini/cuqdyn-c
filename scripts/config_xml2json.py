@@ -300,7 +300,9 @@ def convert_cuqdyn(path, raw):
                     "cost.sigma_is_known",
                     "must be true or false, got {!r}".format(known),
                 )
-            items.append(("sigma_is_known", known == "true"))
+            # true is the default
+            if known == "false":
+                items.append(("sigma_is_known", False))
         floor = child_text(cost, "sigma_floor", cp)
         if floor is not None:
             items.append(("sigma_floor", json_number(floor, "cost.sigma_floor")))
