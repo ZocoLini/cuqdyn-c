@@ -61,6 +61,15 @@ typedef struct
     double weak_fraction_threshold;
 } FimConfigOptions;
 
+/// How an MPI run splits its processes over the leave-one-out refits. 0 = auto.
+typedef struct
+{
+    /// Refits running at the same time.
+    int parallel_fits;
+    /// Processes of each of those refits.
+    int sacess_workers;
+} ParallelOptions;
+
 typedef struct
 {
     Tolerances tolerances;
@@ -71,6 +80,7 @@ typedef struct
     double alp;
     CostOptions cost;
     FimConfigOptions fim;
+    ParallelOptions parallel;
 } CuqdynConf;
 
 typedef void *CuqDynContext;

@@ -80,6 +80,42 @@ static void check_warnings(void)
     destroy_cuqdyn_context(context);
 }
 
+/// One split of the processes: the number of groups, or 0 and a message with key.
+static void check_groups(int fits, int workers, long nproc, long refits, long expected, const char *key)
+{
+    const ParallelOptions options = {fits, workers};
+    char msg[512] = "";
+    const long groups = cuqdyn_fit_groups(&options, nproc, refits, msg, sizeof(msg));
+    if (groups != expected)
+    {
+        fprintf(stderr, "%d x %d, %ld processes, %ld refits: %ld groups, %ld expected. %s\n", fits, workers, nproc,
+                refits, groups, expected, msg);
+    }
+    assert(groups == expected);
+    assert(strstr(msg, key) != NULL);
+}
+
+static void check_process_split(void)
+{
+    // auto: as many refits at a time as possible
+    check_groups(0, 0, 1, 30, 1, "");
+    check_groups(0, 0, 3, 30, 3, "");
+    check_groups(0, 0, 100, 30, 30, "");
+
+    check_groups(4, 3, 12, 30, 4, "");
+    check_groups(1, 3, 3, 30, 1, "");
+    check_groups(12, 1, 12, 30, 12, "");
+    check_groups(4, 0, 12, 30, 4, "");
+    check_groups(0, 3, 12, 30, 4, "");
+
+    check_groups(4, 3, 10, 30, 0, "parallel_fits x sacess_workers");
+    check_groups(4, 0, 10, 30, 0, "parallel_fits");
+    check_groups(0, 3, 10, 30, 0, "sacess_workers");
+    check_groups(0, 12, 3, 30, 0, "sacess_workers");
+    check_groups(31, 1, 31, 30, 0, "parallel_fits");
+    check_groups(0, 3, 93, 30, 0, "parallel_fits");
+}
+
 int main()
 {
     const char *lv = "lotka-volterra-partobs";
@@ -114,6 +150,7 @@ int main()
 #endif
 
     check_warnings();
+    check_process_split();
 
     return 0;
 }

@@ -521,6 +521,14 @@ pub struct Parallelization {
     #[get = "pub"]
     #[serde(default)]
     pub(crate) name: ParallelizationName,
+    /// Leave-one-out refits running at the same time.
+    #[get = "pub"]
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) parallel_fits: Option<c_int>,
+    /// Processes of each of those refits.
+    #[get = "pub"]
+    #[serde(default, deserialize_with = "auto_int")]
+    pub(crate) sacess_workers: Option<c_int>,
     #[get = "pub"]
     #[serde(default, deserialize_with = "auto_int")]
     pub(crate) reception_threshold: Option<c_int>,
@@ -959,6 +967,17 @@ impl CuqdynConfigRs {
 
         if let Some(par) = &os.parallelization {
             let pp = "opt_solver.parallelization";
+            for (key, v) in [
+                ("parallel_fits", par.parallel_fits),
+                ("sacess_workers", par.sacess_workers),
+            ] {
+                if let Some(v) = v.filter(|v| *v < 1) {
+                    return invalid(
+                        format!("{}.{}", pp, key),
+                        format!("must be >= 1 or \"auto\", got {}", v),
+                    );
+                }
+            }
             for (key, v) in [
                 ("reception_threshold", par.reception_threshold),
                 ("evals_threshold", par.evals_threshold),
@@ -1513,6 +1532,8 @@ mod tests {
             format!("{}.nstuck_solution", g),
             format!("{}.prob_bound", g),
             format!("{}.name", p),
+            format!("{}.parallel_fits", p),
+            format!("{}.sacess_workers", p),
             format!("{}.reception_threshold", p),
             format!("{}.evals_threshold", p),
             format!("{}.mult_num_sendSol", p),
@@ -1533,6 +1554,24 @@ mod tests {
         assert_eq!((c.reception_threshold, c.evals_threshold), (1, 1));
         assert_eq!((c.mult_num_send_sol, c.minimum_num_send_sol), (10, 20));
         assert_eq!(c.migration_max_time, 10.0);
+    }
+
+    #[test]
+    fn process_split_is_optional_and_positive() {
+        let p = "opt_solver.parallelization";
+        let conf = load(&base()).unwrap();
+        let par = conf.opt_solver.parallelization.unwrap();
+        assert_eq!((par.parallel_fits, par.sacess_workers), (None, None));
+
+        let doc = edit(base(), &format!("{}.parallel_fits", p), Some(json!(4)));
+        let doc = edit(doc, &format!("{}.sacess_workers", p), Some(json!(3)));
+        let par = load(&doc).unwrap().opt_solver.parallelization.unwrap();
+        assert_eq!((par.parallel_fits, par.sacess_workers), (Some(4), Some(3)));
+
+        for key in ["parallel_fits", "sacess_workers"] {
+            let path = format!("{}.{}", p, key);
+            assert_err(edit(base(), &path, Some(json!(0))), &path, ">= 1");
+        }
     }
 
     #[test]

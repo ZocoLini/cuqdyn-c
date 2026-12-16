@@ -83,6 +83,7 @@ static void check_cuqdyn_conf_layout(void)
     const size_t y = offsetof(CuqdynConf, y0);
     const size_t c = offsetof(CuqdynConf, cost);
     const size_t f = offsetof(CuqdynConf, fim);
+    const size_t p = offsetof(CuqdynConf, parallel);
 
     const size_t expected[] = {
         t + offsetof(Tolerances, rtol),
@@ -106,6 +107,8 @@ static void check_cuqdyn_conf_layout(void)
         f + offsetof(FimConfigOptions, relative_ridge),
         f + offsetof(FimConfigOptions, rank_tol_factor),
         f + offsetof(FimConfigOptions, weak_fraction_threshold),
+        p + offsetof(ParallelOptions, parallel_fits),
+        p + offsetof(ParallelOptions, sacess_workers),
     };
 
     check_layout(cuqdyn_conf_layout, expected, sizeof(expected) / sizeof(expected[0]), sizeof(CuqdynConf));
@@ -141,6 +144,10 @@ int main()
 
     assert(config->y0.len == 0);
     assert(config->y0.array == NULL);
+
+    // Neither key is in the file.
+    assert(config->parallel.parallel_fits == 0);
+    assert(config->parallel.sacess_workers == 0);
 
     // The solver settings sacess gets come from the same file.
     const SacessConf *sacess = get_sacess_conf(context);

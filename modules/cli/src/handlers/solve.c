@@ -2,6 +2,8 @@
 
 #include <config.h>
 #include <errno.h>
+#include <getopt.h>
+#include <limits.h>
 #include <nvector/nvector_serial.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -19,6 +21,7 @@
 #endif
 
 int handle_solve(int argc, char *argv[]);
+bool read_split_option(const char *name, const char *text, int *value);
 bool create_output_dir(const char *path);
 void remove_empty_output_dir(void);
 void print_matrix(SUNMatrix mat, FILE *output_file, char *name);
@@ -43,8 +46,19 @@ int handle_solve(int argc, char *argv[])
     char *cuqdyn_config_file = NULL;
     char *sacess_config_file = NULL;
     char *output_dir = NULL;
+    // -1: not given, the file decides
+    int parallel_fits = -1;
+    int sacess_workers = -1;
 
-    while ((opt = getopt(argc, argv, "d:c:s:o:f:")) != -1)
+    // getopt_long_only, because plain getopt would read -sw as -s with "w".
+    static const struct option long_options[] = {
+            {"parallel-fits", required_argument, NULL, 'p'},
+            {"sacess-workers", required_argument, NULL, 'w'},
+            {"sw", required_argument, NULL, 'w'},
+            {NULL, 0, NULL, 0},
+    };
+
+    while ((opt = getopt_long_only(argc, argv, "d:c:s:o:f:p:", long_options, NULL)) != -1)
     {
         switch (opt)
         {
@@ -59,6 +73,14 @@ int handle_solve(int argc, char *argv[])
                 break;
             case 'o':
                 output_dir = optarg;
+                break;
+            case 'p':
+                if (!read_split_option("--parallel-fits", optarg, &parallel_fits))
+                    return 1;
+                break;
+            case 'w':
+                if (!read_split_option("--sacess-workers", optarg, &sacess_workers))
+                    return 1;
                 break;
             default:
                 fprintf(stderr, "ERROR: Wrong arguments, do %s help to see how to use it\n", argv[0]);
@@ -87,6 +109,21 @@ int handle_solve(int argc, char *argv[])
         fprintf(stderr, "ERROR: Failed to read the configuration\n");
         return 1;
     }
+
+#ifdef MPI
+    // The arguments take priority over the file, each one on its own.
+    CuqdynConf *conf = get_cuqdyn_conf(get_cuqdyn_context());
+    if (parallel_fits != -1)
+        conf->parallel.parallel_fits = parallel_fits;
+    if (sacess_workers != -1)
+        conf->parallel.sacess_workers = sacess_workers;
+#else
+    if (parallel_fits != -1 || sacess_workers != -1)
+    {
+        fprintf(stderr, "ERROR: --parallel-fits and --sacess-workers need the MPI build\n");
+        return 1;
+    }
+#endif
 
 #ifdef MPI
     int err = MPI_Init(&argc, &argv);
@@ -197,6 +234,29 @@ int handle_solve(int argc, char *argv[])
 #endif
 
     return 0;
+}
+
+/*
+ * Reads a positive integer, or auto (0).
+ */
+bool read_split_option(const char *name, const char *text, int *value)
+{
+    if (strcmp(text, "auto") == 0)
+    {
+        *value = 0;
+        return true;
+    }
+
+    char *end;
+    const long number = strtol(text, &end, 10);
+    if (end == text || *end != '\0' || number < 1 || number > INT_MAX)
+    {
+        fprintf(stderr, "ERROR: %s must be an integer >= 1 or auto, got %s\n", name, text);
+        return false;
+    }
+
+    *value = (int) number;
+    return true;
 }
 
 /*

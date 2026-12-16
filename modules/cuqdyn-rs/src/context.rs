@@ -58,6 +58,14 @@ pub struct FimOptionsC {
     weak_fraction_threshold: f64,
 }
 
+/// How the processes of an MPI run are split; 0 is "auto".
+#[repr(C)]
+#[derive(Debug)]
+pub struct ParallelOptionsC {
+    parallel_fits: i32,
+    sacess_workers: i32,
+}
+
 #[repr(C)]
 #[derive(Debug)]
 pub struct CuqdynConfigC {
@@ -69,6 +77,7 @@ pub struct CuqdynConfigC {
     alp: f64,
     cost: CostOptionsC,
     fim: FimOptionsC,
+    parallel: ParallelOptionsC,
 }
 
 /// Size and field offsets of `CuqdynConfigC` and of its members, in
@@ -80,6 +89,7 @@ pub fn cuqdyn_conf_layout() -> (usize, Vec<usize>) {
     let y = offset_of!(CuqdynConfigC, y0);
     let c = offset_of!(CuqdynConfigC, cost);
     let f = offset_of!(CuqdynConfigC, fim);
+    let p = offset_of!(CuqdynConfigC, parallel);
     let offsets = vec![
         t + offset_of!(TolerancesC, rtol),
         t + offset_of!(TolerancesC, atol_len),
@@ -102,6 +112,8 @@ pub fn cuqdyn_conf_layout() -> (usize, Vec<usize>) {
         f + offset_of!(FimOptionsC, relative_ridge),
         f + offset_of!(FimOptionsC, rank_tol_factor),
         f + offset_of!(FimOptionsC, weak_fraction_threshold),
+        p + offset_of!(ParallelOptionsC, parallel_fits),
+        p + offset_of!(ParallelOptionsC, sacess_workers),
     ];
     (size_of::<CuqdynConfigC>(), offsets)
 }
@@ -221,6 +233,12 @@ impl CuqdynContext {
             weak_fraction_threshold: *fim.weak_fraction_threshold(),
         };
 
+        let par = value.opt_solver().parallelization().as_ref();
+        let parallel = ParallelOptionsC {
+            parallel_fits: par.and_then(|p| *p.parallel_fits()).unwrap_or(0),
+            sacess_workers: par.and_then(|p| *p.sacess_workers()).unwrap_or(0),
+        };
+
         let c_config = CuqdynConfigC {
             tolerances,
             ode_expr,
@@ -229,6 +247,7 @@ impl CuqdynContext {
             alp: *value.options().alp(),
             cost,
             fim,
+            parallel,
         };
 
         let (sacess_conf, sacess_storage) = sacess_conf::build(&value);
@@ -419,7 +438,7 @@ mod tests {
     #[test]
     fn layouts_cover_every_field_in_order() {
         let (size, offsets) = cuqdyn_conf_layout();
-        assert_eq!(offsets.len(), 21);
+        assert_eq!(offsets.len(), 23);
         assert!(offsets.windows(2).all(|w| w[0] < w[1]));
         assert!(*offsets.last().unwrap() < size);
 

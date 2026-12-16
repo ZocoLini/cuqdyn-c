@@ -57,16 +57,11 @@ typedef struct
     long group;
 } Groups;
 
-static Groups make_groups(const long refits, const int nproc, const int rank)
+static Groups make_groups(const long n_groups, const int nproc, const int rank)
 {
     Groups groups;
 
-    groups.n_groups = refits < nproc ? refits : nproc;
-    if (groups.n_groups < 1)
-    {
-        groups.n_groups = 1;
-    }
-
+    groups.n_groups = n_groups;
     groups.group = 0;
     while (rank >= share_start(nproc, groups.n_groups, groups.group) + share_size(nproc, groups.n_groups, groups.group))
     {
@@ -149,6 +144,22 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
     {
         cuqdyn_print_config_warnings(sacess_conf, stderr);
     }
+#ifdef MPI
+    const long n_groups = cuqdyn_fit_groups(&config->parallel, nproc, data.m - 1, check_msg, sizeof(check_msg));
+    if (n_groups == 0)
+    {
+        if (rank == 0)
+        {
+            fprintf(stderr, "ERROR: %s\n", check_msg);
+        }
+        destroy_cuqdyn_data(&data);
+        return NULL;
+    }
+    if (rank == 0)
+    {
+        cuqdyn_print_fit_groups(nproc, data.m - 1, n_groups, stdout);
+    }
+#endif
 
     N_Vector times = data.times;
     TransposedObservedData observed_data = data.observed_data;
@@ -189,8 +200,8 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
     N_Vector initial_params = New_Serial(config->ode_expr.p_count);
 
 #ifdef MPI
-    // Computed by every rank from nproc and m alone, so it needs no communication.
-    const Groups groups = make_groups(m - 1, nproc, rank);
+    // Every rank gets the same groups, so it needs no communication.
+    const Groups groups = make_groups(n_groups, nproc, rank);
     // The group's first rank leads it and reports to rank 0.
     const int is_leader = rank == share_start(nproc, groups.n_groups, groups.group);
     // Refits of the group and the first of them, 1-based like the loop index.

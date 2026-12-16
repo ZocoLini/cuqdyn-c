@@ -80,9 +80,17 @@ add_test(
         ${CMAKE_SOURCE_DIR}/example-files/logistic ${cli_conf} ${cli_launch}
         $<TARGET_FILE:cli>
 )
+add_test(
+    NAME test_process_split
+    COMMAND
+        bash ${CMAKE_CURRENT_SOURCE_DIR}/test_process_split.sh
+        ${CMAKE_SOURCE_DIR}/example-files/logistic ${cli_conf} ${cli_launch}
+        $<TARGET_FILE:cli>
+)
 if(CUQDYN_SANITIZE)
     set_tests_properties(
         test_output_dir
+        test_process_split
         PROPERTIES ENVIRONMENT "${CUQDYN_TEST_SANITIZER_ENV}"
     )
 endif()
