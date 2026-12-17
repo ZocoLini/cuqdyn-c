@@ -437,9 +437,11 @@ CONTAINS
 #endif
 #endif 
         
-#if !defined(MPI) && defined(SACESS_LOG_ENABLED)
-        WRITE (logmsg, '(A33,F25.10)') 'Call to local solver. Input Fx:', f0
-        CALL log_debug(logmsg)
+#ifdef SACESS_LOG_ENABLED
+        if (common_vars%parallel .EQ. 0) then
+            WRITE (logmsg, '(A33,F25.10)') 'Call to local solver. Input Fx:', f0
+            CALL log_debug(logmsg)
+        end if
 #endif        
         last_evals = numeval 
         CALL call_local_solver(problem1,exp1,opts1,fitnessfunction, x, fval,common_vars%NPROC,numeval,centercriteria, &
@@ -468,9 +470,12 @@ CONTAINS
             if (common_vars%parallel .EQ. 1) then
                 CALL printlsendlog( exp1, fval, time%localsolvertime, last_evals )
             end if
-#elif defined(SACESS_LOG_ENABLED)
-            WRITE (logmsg, '(A31,F25.10)') 'Stop local solver. Output Fx:', fval
-            CALL log_debug(logmsg)
+#endif
+#ifdef SACESS_LOG_ENABLED
+            if (common_vars%parallel .EQ. 0) then
+                WRITE (logmsg, '(A31,F25.10)') 'Stop local solver. Output Fx:', fval
+                CALL log_debug(logmsg)
+            end if
 #endif            
         end if
         

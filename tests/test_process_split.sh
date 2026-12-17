@@ -62,6 +62,12 @@ sed 's/"parallelization": {/&\n      "parallel_fits": 1,\n      "sacess_workers"
 expect "$FOUR" "$TMP/auto.json"
 grep -qF "Full-data fit: sequential eSS" "$TMP/log" || fail "the full-data fit does not run eSS"
 cp "$TMP/out$RUN/cuqdyn-results.txt" "$TMP/four.txt"
+# In debug builds the log names the process, also when every fit has its own group
+if grep -qF "[sacess]" "$TMP/log"; then
+  for p in 0 1 2 3; do
+    grep -qE "^\\[sacess\\] DEBUG p$p: *Call to local solver" "$TMP/log" || fail "no local solver message of process $p"
+  done
+fi
 expect "$FOUR" "$TMP/auto.json" -pf 4
 cmp "$TMP/four.txt" "$TMP/out$RUN/cuqdyn-results.txt" || fail "-pf 4 does not give the same results"
 expect "$ONE" "$TMP/auto.json" -sw 3

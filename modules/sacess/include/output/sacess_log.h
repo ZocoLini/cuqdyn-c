@@ -3,7 +3,7 @@
 /*
  * One place for what sacess prints.
  *
- * INFO, WARNING and DEBUG messages go to stderr as "[sacess] LEVEL p<idp>: ...".
+ * INFO, WARNING and DEBUG messages go to stderr as "[sacess] LEVEL p<rank>: ...".
  * They are compiled only where SACESS_LOG_ENABLED is defined, which the sacess
  * CMakeLists does for Debug builds (debug and asan), so a release build prints
  * nothing from sacess. A disabled call does not evaluate its arguments.
@@ -19,7 +19,7 @@
 #define SACESS_LOG_LEVEL_INFO 1
 #define SACESS_LOG_LEVEL_WARNING 2
 
-/// The process id the messages are tagged with (0 in a serial run).
+/// The process id the messages are tagged with: the rank in MPI_COMM_WORLD, 0 in a serial run.
 void sacess_log_set_process(int idp);
 
 /// Prints only when sacess itself was compiled with SACESS_LOG_ENABLED; use

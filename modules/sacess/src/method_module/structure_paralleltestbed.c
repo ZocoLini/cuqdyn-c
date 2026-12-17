@@ -149,7 +149,12 @@ int create_expetiment_struct(const SacessConf *conf, experiment_total *exptotal,
     exptotal->jacobian = NULL;
 
     exptotal->execution.idp = id;
-    sacess_log_set_process(id);
+    int log_id = id;
+#ifdef MPI
+    // The id in comm is repeated in every group of processes
+    MPI_Comm_rank(MPI_COMM_WORLD, &log_id);
+#endif
+    sacess_log_set_process(log_id);
     exptotal->execution.NPROC = NPROC;
 #ifdef MPI
     exptotal->execution.comm = comm;
