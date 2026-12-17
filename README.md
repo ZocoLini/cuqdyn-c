@@ -66,6 +66,9 @@ measured and the predator hidden) and `sir`. See
 > anchored at `parameters_init` and inherit its error directly. If the bands for
 > a hidden state look implausibly wide, raise `<maxevaluation>` in the eSS config
 > before suspecting anything else.
+>
+> In the MPI build `<maxevaluation>` is the budget of each rank: a saCeSS run
+> over more ranks searches more, not less.
 
 ## Project Structure
 
