@@ -11,7 +11,7 @@ CONTAINS
 
     FUNCTION sacess(exp1, fitnessfunction, results1, maxfunevals, ftarget) RESULT (outresult)
     
-        ! Declaración de variables
+        ! Variables
         USE common_functions
         USE qsort_module
         
@@ -148,7 +148,7 @@ CONTAINS
         CALL check_output_obj_funct(problem1, opts1,common_vars%status, nconst)
 
 
-        ! LIMITES PARA GENERAR SOLUCIONES ALEATORIAS, EN LOGARITMO SEGUN LA VARIABLE
+        ! Bounds used to generate the random solutions
         ALLOCATE(xl_log(size(problem1%XL)))
         ALLOCATE(xu_log(size(problem1%XU)))
         CALL randombounds(exp1, xl_log, xu_log)

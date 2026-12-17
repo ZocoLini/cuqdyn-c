@@ -110,8 +110,8 @@ MODULE scattersearchtypes
 
     TYPE :: goptions
         INTEGER :: empty 
-        INTEGER :: dim_refset ! -1 si es auto
-        INTEGER :: ndiverse ! -1 si es auto
+        INTEGER :: dim_refset ! -1 is auto
+        INTEGER :: ndiverse ! -1 is auto
         INTEGER :: initiate
         INTEGER :: combination
         INTEGER :: regenerate

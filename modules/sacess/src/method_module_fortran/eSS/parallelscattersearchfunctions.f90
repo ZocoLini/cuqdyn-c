@@ -441,7 +441,7 @@ SUBROUTINE asynchronous_slave_acess (exp1,opts1,problem1,refset,common_vars, nco
                        end if
                end do
             end if
-! END NOVO
+! END REPLACE SOLUTION IN REFSET
             cputime3 = calctimeMPI(exp1,time%starttime)
             CALL printreplaceslavelog(exp1, candidate_from_Master%fpen(1), cputime3, position )                 
         else
@@ -1168,8 +1168,7 @@ END SUBROUTINE
 
             
        if (ALLOCATED(members_to_update)) then
-                ! exploramos los miembros a actualizar (los que prometen más resultados)
-                ! y aplicamos ls técnica go-beyond en ellos
+                ! Apply go-beyond to the most promising members
             
  !$OMP PARALLEL PRIVATE(OMP_NUM_THREADS,IDPROC) DEFAULT(SHARED)
                 IDPROC = OMP_GET_THREAD_NUM()
@@ -1611,7 +1610,7 @@ SUBROUTINE asynchronous_acess_dist(exp1,opts1,problem1,refset,sizeser,nvar,ncons
     ALLOCATE(auxfbest(1))
 
 
-    ! miramos si existe novo valor, e si existe o recepcionamos
+    ! Receive the new solution, if there is one
     CALL returnwindowvaluesdist(exp1, serializedatawindow, sizeser, flagreturn, idsent )
     if (flagreturn .EQ. 1) then
         CALL deserializerefset(windowsol, nvar, 1, serializedatawindow)
@@ -1638,7 +1637,7 @@ SUBROUTINE asynchronous_acess_dist(exp1,opts1,problem1,refset,sizeser,nvar,ncons
     send = 0
     ALLOCATE(resultcomp(1))
 
-    ! Miramos se temos dato para enviar
+    ! Check if there is a solution to send
     if (refset%f(1) .LT.  oldfbest(1) ) then
         cputime3 = calctimeMPI(exp1,starttime)
         resultcomp = (( ( oldfbest -  refset%f )  /  oldfbest ) * 100d0)

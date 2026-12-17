@@ -8,14 +8,14 @@ MODULE common_functions
 ! inicializa_Vector_Value
 ! ----------------------------------------------------------------------
     SUBROUTINE inicializa_Vector_Value(MM, D, Value)
-	! declaración de argumentos
+	! Arguments
         IMPLICIT NONE
         INTEGER, INTENT(IN):: D
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), INTENT(IN):: Value
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), INTENT(INOUT), POINTER:: MM                 
-        ! declaración de variables locales
+        ! Local variables
         INTEGER:: error
-        ! sentencias Fortran
+        ! Body
         ALLOCATE(MM(D), STAT=error)
         IF (error/=0) THEN
                 PRINT *,"ERROR DE INICIALIZACION"
@@ -27,13 +27,13 @@ MODULE common_functions
            
      
         SUBROUTINE inicializa_Vector(MM, D)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 INTEGER, INTENT(IN):: D
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), INTENT(INOUT), ALLOCATABLE:: MM
-        ! declaración de variables locales
+        ! Local variables
                 INTEGER:: error
-        ! sentencias Fortran
+        ! Body
                 ALLOCATE(MM(D), STAT=error)
                 IF (error/=0) THEN
                         PRINT *,"ERROR DE INICIALIZACION"
@@ -45,12 +45,12 @@ MODULE common_functions
 ! destroy_Vector
 ! ----------------------------------------------------------------------
         SUBROUTINE destroy_Vector(MM)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), INTENT(INOUT), ALLOCATABLE:: MM
-        ! declaración de variables locales
+        ! Local variables
                 INTEGER:: error
-        ! sentencias Fortran
+        ! Body
                 DEALLOCATE(MM, STAT=error)
                 IF (error/=0) THEN
                         PRINT *,"ERROR EN LA DESTRUCCION"
@@ -148,12 +148,12 @@ MODULE common_functions
 ! print_Vector
 ! ----------------------------------------------------------------------
         SUBROUTINE print_Vector(MM)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE:: MM
-        ! declaración de variables locales
+        ! Local variables
                 INTEGER:: i
-        ! sentencias Fortran
+        ! Body
                 DO i=1,size(MM,1)
                         PRINT *, MM(i)
                 END DO
@@ -164,14 +164,14 @@ MODULE common_functions
 ! random_Vector_5
 ! ----------------------------------------------------------------------
     SUBROUTINE random_Vector_5(exp1, X, D, Xl, Xu, cont)
-    ! declaración de argumentos
+    ! Arguments
         IMPLICIT NONE;
         TYPE(C_PTR), INTENT(INOUT) :: exp1
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(IN):: Xl, Xu
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(INOUT):: X
         INTEGER, INTENT(IN):: D, cont
         INTEGER :: i
-    ! declaración de variables locales
+    ! Local variables
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)):: random
         
 
@@ -190,7 +190,7 @@ MODULE common_functions
 ! all_positive
 ! ----------------------------------------------------------------------
     SUBROUTINE all_positive(X)
-    ! declaración de argumentos
+    ! Arguments
         IMPLICIT NONE;
                 INTEGER :: i
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), INTENT(INOUT), ALLOCATABLE:: X
@@ -208,14 +208,14 @@ MODULE common_functions
 ! random_Vector_SEED
 ! ----------------------------------------------------------------------
         SUBROUTINE random_Vector_SEED(exp1, X, D, Xl, Xu)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 INTEGER :: i
                 TYPE(C_PTR), INTENT(INOUT) :: exp1
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(IN)::  Xl, Xu
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(INOUT):: X
                 INTEGER, INTENT(IN):: D                 
-        ! declaración de variables locales
+        ! Local variables
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)):: random
                 
                 
@@ -229,13 +229,13 @@ MODULE common_functions
 ! random_Vector_SEED_10
 ! ----------------------------------------------------------------------
         SUBROUTINE random_Vector_SEED_10(exp1,X,D)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 INTEGER :: i
                 TYPE(C_PTR), INTENT(INOUT) :: exp1
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), INTENT(INOUT), ALLOCATABLE:: X        
                 INTEGER, INTENT(IN) :: D
-        ! declaración de variables locales
+        ! Local variables
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)):: random
                 
                 
@@ -251,13 +251,13 @@ MODULE common_functions
 ! random_Matrix_SEED
 ! ----------------------------------------------------------------------
         SUBROUTINE random_Matrix_SEED_10(exp1,X,sizei,sizej)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE
                 INTEGER :: i,j
                 TYPE(C_PTR), INTENT(INOUT) :: exp1
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:,:), INTENT(INOUT), ALLOCATABLE:: X
                 INTEGER, INTENT(IN) :: sizei, sizej
-        ! declaración de variables locales
+        ! Local variables
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)):: random
                 
                 
@@ -287,7 +287,7 @@ MODULE common_functions
 ! griewank
 ! ----------------------------------------------------------------------
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) FUNCTION ex1 (X)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), POINTER:: X
                 
@@ -1200,7 +1200,7 @@ MODULE common_functions
 ! set_one_matrix
 ! ----------------------------------------------------------------------    
     SUBROUTINE set_one_matrix(matrix,vector, onesm) 
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:,:), INTENT(INOUT), ALLOCATABLE:: matrix
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), INTENT(INOUT), ALLOCATABLE:: vector
@@ -1226,13 +1226,13 @@ MODULE common_functions
 ! random_det_Vector_SEED_10
 ! ----------------------------------------------------------------------
         SUBROUTINE random_det_Vector_SEED_10(X,D,contador,M)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 INTEGER :: i
                 INTEGER, INTENT(INOUT) :: contador
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), INTENT(INOUT), ALLOCATABLE:: X        
                 INTEGER, INTENT(IN) :: D
-        ! declaración de variables locales
+        ! Local variables
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(IN) :: M
                 
 
@@ -1252,7 +1252,7 @@ MODULE common_functions
 ! random_Vector_SEED
 ! ----------------------------------------------------------------------
         SUBROUTINE random_det_Vector_SEED(X, D, Xl, Xu, contador,M)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(IN):: Xl, Xu
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(INOUT):: X
@@ -1260,7 +1260,7 @@ MODULE common_functions
                 
                 INTEGER, INTENT(IN):: D                 
                 INTEGER, INTENT(INOUT) :: contador
-                ! declaración de variables locales
+                ! Local variables
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)):: random
                 
                 INTEGER :: i
@@ -1282,7 +1282,7 @@ MODULE common_functions
 ! random_Vector_5
 ! ----------------------------------------------------------------------
     SUBROUTINE random_det_Vector_5(X, D, Xl, Xu, cont, contador, M)
-    ! declaración de argumentos
+    ! Arguments
         IMPLICIT NONE;
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(IN):: Xl, Xu
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(INOUT):: X
@@ -1290,7 +1290,7 @@ MODULE common_functions
         INTEGER, INTENT(INOUT) :: contador          
         INTEGER, INTENT(IN):: D, cont
         INTEGER :: i
-    ! declaración de variables locales
+    ! Local variables
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)):: random      
         
 
@@ -1311,13 +1311,13 @@ MODULE common_functions
 ! random_Matrix_SEED
 ! ----------------------------------------------------------------------
         SUBROUTINE random_det_Matrix_SEED_10(X,sizei,sizej, contador,M)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:,:), INTENT(INOUT), ALLOCATABLE:: X
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(IN) :: M
                 INTEGER, INTENT(INOUT) :: contador  
                 INTEGER, INTENT(IN) :: sizei, sizej
-        ! declaración de variables locales
+        ! Local variables
                 INTEGER :: i,j
                 
 
@@ -1338,10 +1338,10 @@ MODULE common_functions
 ! random_Matrix_SEED
 ! ----------------------------------------------------------------------
         SUBROUTINE random_det_NUMBER(num,contador,M)
-        ! declaración de argumentos
+        ! Arguments
                 IMPLICIT NONE;
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), INTENT(INOUT) :: num
-        ! declaración de variables locales
+        ! Local variables
                 REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(IN) :: M
                 INTEGER, INTENT(INOUT) :: contador  
                 

@@ -12,7 +12,7 @@ CONTAINS
     
     FUNCTION acessdist(exp1, fitnessfunction, results1, maxfunevals, ftarget) RESULT (outresult)
     
-        ! Declaración de variables
+        ! Variables
         USE common_functions
         USE qsort_module
         
@@ -138,7 +138,7 @@ CONTAINS
         CALL check_output_obj_funct(problem1, opts1,common_vars%status, nconst)
 
 
-        ! LIMITES PARA GENERAR SOLUCIONES ALEATORIAS, EN LOGARITMO SEGUN LA VARIABLE
+        ! Bounds used to generate the random solutions
         ALLOCATE(xl_log(size(problem1%XL)))
         ALLOCATE(xu_log(size(problem1%XU)))
         CALL randombounds(exp1, xl_log, xu_log)
@@ -161,7 +161,7 @@ CONTAINS
             CALL ssm_round_int(solutions, problem1%int_var + problem1%bin_var, problem1%XL, problem1%XU)
         end if
         
-        ! avaliamos o conxunto solución e creamos a estructura solutionset
+        ! Evaluate the initial solutions
 #ifdef SACESS_OPENMP
         openmp_pos = getopenmpoption(exp1)
         if ( openmp_pos .EQ. 1) then
@@ -176,7 +176,7 @@ CONTAINS
         CALL evaluate_solutions_set(exp1,fitnessfunction,solutionset,problem1,opts1, solutions, common_vars%nvar, &
                 nfuneval, nconst,xl_log, xu_log)
 #endif
-        ! Creamos o conxunto Refset 
+        ! Create the Refset 
         CALL create_refset (exp1, solutionset, refset, common_vars%nvar, opts1, nconst, opts1%globaloptions%dim_refset )
 !-------------------------------------------------------------------------------------------------------!         
         !Initialize variables
@@ -208,7 +208,7 @@ CONTAINS
                     " Bestf: ", fbest(1), " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
         endif
         
-        ! Creatos la estructura results y la inicializamos con los primeros valores
+        ! Create the results with the first values
         CALL create_results(results, opts1, xbest, fbest, nfuneval, cputime1, common_vars%nvar)
         
 !-------------------------------------------------------------------------------------------------------!
