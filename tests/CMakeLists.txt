@@ -20,6 +20,7 @@ foreach(
     test_ess_solver
     test_ess_obj_function
     test_nl2sol
+    test_dhc
     test_random_scale
     test_cuqdyn_algo
     test_context_and_config
