@@ -8,8 +8,7 @@
 #include "example_files.h"
 #include "input/sacess_conf.h"
 
-/// Compares the field offsets Rust exports with offsetof on the C struct, in
-/// declaration order, and checks that Rust has no field the C struct lacks.
+/// The fields must have the same offsets in Rust and in C.
 static void check_layout(size_t (*rust_layout)(size_t *, size_t), const size_t *expected, size_t n, size_t c_size)
 {
     size_t actual[64];

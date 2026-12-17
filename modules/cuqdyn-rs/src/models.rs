@@ -20,14 +20,11 @@ struct GenericModel<'e> {
     stack: Vec<f64>,
 }
 
-/// The largest index fee can read: it keeps the number of a name in one byte,
-/// so p256 would be p0.
+/// The largest index that fee can read.
 const MAX_INDEX: usize = u8::MAX as usize;
 
-/// Refuses what fee accepts but then gets wrong without any error: names other
-/// than p0, p1... and y0, y1... (it takes a bare "p" as p0), brackets without
-/// their pair, and a sign right after ^ ("y0 ^ -1" loses the order of the
-/// operations).
+/// Refuses what fee reads wrong without an error: names other than p0 or y0,
+/// brackets without their pair, and a sign after ^.
 fn check_expr(expr: &str, p_count: usize, y_count: usize) -> Result<(), String> {
     let bytes = expr.as_bytes();
     let mut brackets: Vec<u8> = Vec::new();
@@ -129,8 +126,7 @@ fn check_name(name: &str, p_count: usize, y_count: usize) -> Result<(), String> 
 }
 
 impl<'e> GenericModel<'e> {
-    /// Compiles every equation and evaluates it once, so a typo is reported
-    /// while the configuration is loaded instead of aborting the process later.
+    /// Compiles and evaluates every equation once, to find the typos at the start.
     fn new(cuqdyn_conf: &'e CuqdynConfigRs) -> Result<Self, Invalid> {
         let mut var_resolver = fee::IndexedResolver::new();
 
@@ -164,8 +160,7 @@ impl<'e> GenericModel<'e> {
 
             let expr = Expr::compile(s, &ctx).map_err(|e| invalid(e.to_string()))?;
 
-            // The value does not matter (at 0 it may well not be finite). What
-            // compile lets through, such as "p0 *", fails here.
+            // The value does not matter. Errors such as "p0 *" only appear here.
             expr.eval(&ctx, &mut Vec::new())
                 .map_err(|_| invalid("missing operand or operator".to_string()))?;
 
@@ -276,8 +271,7 @@ impl Model for Nfkb {
     }
 }
 
-/// The hard-coded models, selected by putting their identifier in
-/// `problem.ode_expr` instead of the equations.
+/// The compiled models, chosen by their name in `problem.ode_expr`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompiledModel {
     Nfkb,
@@ -295,9 +289,7 @@ impl CompiledModel {
         }
     }
 
-    /// (y_count, p_count) the model is written for. The validator checks the
-    /// configuration against it, since the compiled models index y and p
-    /// directly.
+    /// (y_count, p_count) of the model, to check the configuration.
     pub fn dims(self) -> (i32, i32) {
         match self {
             Self::Nfkb => (15, 29),
@@ -315,9 +307,7 @@ impl CompiledModel {
     }
 }
 
-/// Builds the model a configuration describes: a compiled model when its
-/// identifier is the only string in `problem.ode_expr`, the generic expression
-/// evaluator otherwise.
+/// Builds the compiled model if `ode_expr` is its name, and the generic one if not.
 pub fn build_model<'e>(cuqdyn_conf: &'e CuqdynConfigRs) -> Result<Box<dyn Model + 'e>, Invalid> {
     let expr = cuqdyn_conf.problem().ode_expr();
     if expr.len() == 1 {

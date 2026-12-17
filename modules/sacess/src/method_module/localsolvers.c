@@ -19,8 +19,7 @@
 #include <time.h>
 #include "method_module/evaluationinterface.h"
 
-// The nl2sol routines (src_nl2sol/*.f). No header declares them any more, and
-// method_module/local_solvers.h does not fit: its prototypes do not match these definitions.
+// The nl2sol routines (src_nl2sol). local_solvers.h does not match them.
 void divset_(int *alg, int *iv, int *liv, int *lv, double *v);
 void dn2gb_(int *n, int *p, double *x, double *b, int *iv, int *liv, int *lv, double *v, int *ui, double *ur,
             void *data, int *nproc, void *(*fitnessfunction)(double *, void *));
@@ -31,12 +30,10 @@ void dn2gb_(int *n, int *p, double *x, double *b, int *iv, int *liv, int *lv, do
 #include <omp.h>
 #endif
 
-/// Relative step of the finite differences. The residuals come from an ODE
-/// integration, so it has to be well above its tolerances.
+/// Relative step of the finite differences, well above the tolerances of the ODE
 #define NL2SOL_RELATIVE_STEP 3.1623e-4
 
-/// State of one nl2sol run. It goes through the Fortran code untouched, as its
-/// DATAAMIGO argument, and reaches calcr_ and calcj_.
+/// State of one nl2sol run. The Fortran code passes it to calcr_ and calcj_
 typedef struct {
     experiment_total *exp;
     void *(*fitnessfunction)(double *, void *);
@@ -80,9 +77,7 @@ static int nl2sol_no_evaluations_left(const nl2sol_run *run) {
     return run->exp->execution.inner_ls_evals >= run->maxevals;
 }
 
-/// Forward differences, with a step relative to the size of each parameter. Inside the
-/// bounds: if there is no room above, the step goes down. Returns 0 if a point
-/// cannot be evaluated or there are no evaluations left.
+/// Finite differences, with the steps inside the bounds. Returns 0 if they fail
 static int nl2sol_finite_differences(nl2sol_run *run, const double *x, int n, int p, double *dr) {
     int i, k, valid = 1;
     double *point = (double *) malloc(p * sizeof(double));
@@ -128,13 +123,12 @@ static int nl2sol_finite_differences(nl2sol_run *run, const double *x, int n, in
 }
 
 /**
-  * @brief this method calls to fortran subroutine to run the local method nl2sol, with bounds (dn2gb).
-  * The Jacobian of the residuals is the one of experiment_total.jacobian or, without it, finite differences.
-  * @param double x0 is the initial point, replaced by the best one found
-  * @param gradient 1 to use experiment_total.jacobian if there is one, 0 for finite differences
+  * @brief Calls the Fortran local solver nl2sol, with bounds (dn2gb).
+  * @param x0 is the initial point, replaced by the best one found
+  * @param gradient 1 to use experiment_total.jacobian, 0 for finite differences
   * @param nevals is the number of evaluations spent in the local solver
   * @param exp1 experiment_total struct, the main struct of program.
-  * @param maxevals limit of evaluations, the ones of the finite differences included
+  * @param maxevals limit of evaluations, with the ones of the finite differences
   * @param iter limit of iterations
   * @param NPROC is the number of parallel processors
   * benchmark.
@@ -187,8 +181,7 @@ void NL2SOL_pe(double *x0, int gradient, long *nevals, void *exp1, long maxevals
         IV[16] = maxevals > INT_MAX ? INT_MAX : (int) maxevals; //limit on fevals
         IV[17] = (int) iter; //max iter
 
-        // C IV[18..23] are Fortran IV(19..24): OUTLEV, PARPRT, PRUNIT, SOLPRT,
-        // STATPR and X0PRT. 0 turns each report off.
+        // No reports from nl2sol
         for (i = 18; i <= 23; i++) IV[i] = 0;
 
         //The circadian problem fails if you don't specify this

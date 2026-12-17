@@ -44,8 +44,7 @@ AUTO_PARALLELIZATION = {
     "migration_max_time": 10,
 }
 
-# Keys of the sacess XML that have no place in the JSON format. They are
-# accepted only when absent or "default".
+# Keys of the XML that JSON does not have: they must be absent or "default".
 DROPPED_USER_OPTIONS = ("weight", "tolc", "strategy", "inter_save")
 DROPPED_GLOBAL_OPTIONS = (
     "initiate",
@@ -133,8 +132,7 @@ def text_of(node, path):
             fail(path, "expected text, found element <{}>".format(c.tagName))
     raw = "".join(parts)
     text = raw.strip()
-    # The XML reader stripped spaces only, so "default" with a tab or a newline
-    # around it was not recognised and went through atoi/atof as 0.
+    # The XML reader took a "default" with tabs or newlines as 0.
     if text == "default" and raw.replace(" ", "") != "default":
         fail(
             path,
@@ -488,8 +486,7 @@ def convert_sacess(path, raw, p_count):
             fail(rp + "/" + name, "missing (sacess exits without it)")
         num = json_integer(v, "opt_solver.run." + name)
         if name == "output":
-            # One config per example: output 1 under MPI makes every rank
-            # append to the same convergence file, so it is opt-in now.
+            # Off by default: with MPI every rank writes to the same file.
             num = Num("0")
         if name == "local_search":
             # In JSON there is a local search when there are local_options.
@@ -513,8 +510,7 @@ def convert_sacess(path, raw, p_count):
     )
     mt = child_text(stc, "maxtime", sp)
     if mt == "default":
-        # This key never had a "default": the reader read it as 0 seconds, which
-        # stops at the first time check.
+        # The XML reader took "default" as 0 seconds here.
         fail(
             sp + "/maxtime",
             "'default' was read as 0 and stops at once; remove the key for no limit",
@@ -523,8 +519,7 @@ def convert_sacess(path, raw, p_count):
         stop_items.append(
             ("maxtime", json_number(mt, "opt_solver.run.stopping_criteria.maxtime"))
         )
-    # The XML reader required <vtr>; the JSON one does without it and then never
-    # stops on it, so leave it out rather than guess.
+    # Without <vtr> the fit never stops for the cost.
     vtr = child_text(stc, "vtr", sp)
     if vtr is not None:
         stop_items.append(

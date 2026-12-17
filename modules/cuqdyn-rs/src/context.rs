@@ -80,9 +80,7 @@ pub struct CuqdynConfigC {
     parallel: ParallelOptionsC,
 }
 
-/// Size and field offsets of `CuqdynConfigC` and of its members, in
-/// declaration order, nested structs flattened in place. A C test compares
-/// them with `offsetof` on `CuqdynConf`.
+/// Size and field offsets of `CuqdynConfigC`. A C test compares them with `CuqdynConf`.
 pub fn cuqdyn_conf_layout() -> (usize, Vec<usize>) {
     let t = offset_of!(CuqdynConfigC, tolerances);
     let o = offset_of!(CuqdynConfigC, ode_expr);
@@ -166,8 +164,7 @@ impl CuqdynContext {
         unsafe { &*(self.rs_config as *const CuqdynConfigRs) }
     }
 
-    /// Wraps a validated config. The C views point into the boxed config,
-    /// whose heap buffers do not move for the life of the context.
+    /// Wraps a checked config. The C pointers go to it, and it does not move.
     fn build(value: CuqdynConfigRs) -> Result<Self, ConfigError> {
         let tolerances = TolerancesC {
             rtol: *value.problem().cvodes_tolerances().rtol(),
@@ -252,8 +249,7 @@ impl CuqdynContext {
 
         let (sacess_conf, sacess_storage) = sacess_conf::build(&value);
 
-        // Moving `value` into the box moves the Vec headers but not their heap
-        // buffers, so every pointer taken above stays valid.
+        // The heap buffers do not move, so the pointers are still valid.
         let rs_config_ptr = Box::into_raw(Box::new(value));
         let rs_ref: &'static CuqdynConfigRs = unsafe { &*rs_config_ptr };
 
@@ -283,8 +279,7 @@ impl CuqdynContext {
 
 impl Drop for CuqdynContext {
     fn drop(&mut self) {
-        // The generic model borrows the equations from the config: free it
-        // first.
+        // It borrows the equations from the config, so it goes first.
         self.model = None;
         unsafe {
             drop(Box::from_raw(self.rs_config as *mut CuqdynConfigRs));

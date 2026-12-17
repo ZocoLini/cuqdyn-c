@@ -1,7 +1,6 @@
 #!/bin/bash
-# parallel_fits and sacess_workers, from the file and from the arguments. The
-# command of an MPI build runs with 4 processes.
-# Usage: test_process_split.sh EXAMPLE_DIR CONF_NAME COMMAND...
+# parallel_fits and sacess_workers, from the file and from the arguments.
+# Usage: test_process_split.sh EXAMPLE_DIR CONF_NAME COMMAND... (4 processes with MPI)
 set -euo pipefail
 
 EXAMPLE=$1

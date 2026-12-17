@@ -124,8 +124,7 @@ if(Python3_Interpreter_FOUND)
     )
 endif()
 
-# The Rust tests share the crate's target directory, so they run from the
-# serial build only and the two builds never race on it.
+# Only in the serial build: both builds would use the same directory.
 find_program(CARGO cargo)
 if(CARGO AND NOT CUQDYN_MPI)
     add_test(

@@ -265,8 +265,7 @@ static void destroy_experiment(experiment_total *exp, const CuqdynData *data)
     free(data->observed_idx);
 }
 
-// obj_jacobian against central differences of the residuals of obj_func. sigma, if
-// there is one, has a value for each observed state.
+// obj_jacobian against central differences. sigma has one value for each observed state.
 static void check_model_jacobian(const char *model, double *sigma)
 {
     CuqDynContext context = init_cuqdyn_context_from_file(example_conf(model), NULL);

@@ -6,7 +6,7 @@
 #error "EXAMPLES_DIR must point at example-files/ (set by tests/CMakeLists.txt)"
 #endif
 
-/// Path to a file inside an example folder, so a test only names the model: example_file("sir-partobs", "data.txt").
+/// Path to a file of an example: example_file("sir-partobs", "data.txt").
 static const char *example_file(const char *model, const char *file)
 {
     static char paths[4][512];
@@ -20,7 +20,7 @@ static const char *example_file(const char *model, const char *file)
     return path;
 }
 
-/// The configuration of an example for this build: an MPI build runs SaCeSS and the serial one eSS_seq.
+/// The configuration of an example for this build: SaCeSS with MPI, eSS without it.
 #ifdef MPI
 static const char *example_conf(const char *model) { return example_file(model, "sacess_cuqdyn.json"); }
 #else

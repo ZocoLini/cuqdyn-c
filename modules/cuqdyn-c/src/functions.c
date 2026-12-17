@@ -86,9 +86,7 @@ sunrealtype cuqdyn_residual_weight(const CostOptions *cost, const int observed_s
  * When every state is observed this reduces to the plain sum of squared
  * residuals, which is the original CUQDyn1 objective.
  *
- * A point the cost cannot be worked out for, because the integration failed or
- * the residuals are not finite, costs DBL_MAX and so do all its residuals: the
- * optimiser then discards it and carries on, instead of the run stopping.
+ * A point that cannot be evaluated costs DBL_MAX, and the optimiser drops it.
  */
 void *obj_func(double *x, void *data)
 {
@@ -189,8 +187,7 @@ int obj_jacobian(double *x, void *data, double *dr)
     const long n_obs = SM_ROWS_D(exptotal->yexp);
     const long cols = SM_COLUMNS_D(exptotal->yexp);
 
-    // CVODES takes the step of each parameter from its value, and a zero gives
-    // none. Finite differences do it better, because they know the bounds.
+    // CVODES has no step for a parameter that is zero. Finite differences do it better.
     const experiment_benchmark *bench = &exptotal->test.bench;
     for (int p = 0; p < n_params; ++p)
     {

@@ -1,8 +1,7 @@
 /**
  * @file input_module.c
  * @author David R. Penas
- * @brief Fills experiment_total from the settings cuqdyn has already read and
- * validated (see input/sacess_conf.h).
+ * @brief Fills experiment_total with the settings that cuqdyn has read.
  */
 
 #include <input/input_module.h>
@@ -54,8 +53,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
         return fail(exptotal, "internal error: incomplete problem settings");
     }
 
-    // The method has to be one this build can run. execute_Solver would fall
-    // back to the sequential eSS without a word otherwise.
+    // If not, execute_Solver would run the sequential eSS without saying it.
 #ifdef MPI
     if (conf->method != SACESS_METHOD_SACESS)
     {
@@ -92,8 +90,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
         exptotal->execution.nameMatlab = copy_string(slash != NULL ? slash + 1 : "");
     }
 
-    // method. The -1 sentinels leave the Fortran defaults in place
-    // (ssm_default): the merge only copies values >= 0.
+    // method. With -1 the Fortran uses its defaults (ssm_default).
     experiment_method_ScatterSearch *method = calloc(1, sizeof(*method));
     user_options *uoptions = calloc(1, sizeof(*uoptions));
     global_options *goptions = calloc(1, sizeof(*goptions));
@@ -169,8 +166,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
     exptotal->par_st = NULL;
 #endif
 
-    // problem. cuqdyn-c scales the bounds and the initial points
-    // in place, so it gets its own copies.
+    // problem. A copy, because cuqdyn-c scales it in place.
     test->int_var = 0;
     test->bin_var = 0;
     test->ineq = 0;

@@ -261,8 +261,7 @@ bool read_split_option(const char *name, const char *text, int *value)
 }
 
 /*
- * Creates the output directory, and its parents if needed. It must not exist:
- * the results of a previous run are never overwritten.
+ * Creates the output directory and its parents. It must not exist.
  */
 bool create_output_dir(const char *path)
 {
@@ -305,8 +304,7 @@ bool create_output_dir(const char *path)
 }
 
 /*
- * A run that fails before writing anything leaves no directory, so the same -o
- * can be used again. It runs at exit because the algorithm may call exit().
+ * Removes the output directory if the run failed before writing anything. Called at exit.
  */
 void remove_empty_output_dir(void)
 {

@@ -24,8 +24,8 @@ solve() { # data output
   SACESS_SEED=1 "${CMD[@]}" solve -c "$TMP/conf.json" -d "$1" -o "$2" >"$TMP/log" 2>&1
 }
 
-# A failed run does not leave an empty directory behind. Not checked under MPI:
-# mpirun may kill the process that removes it when another one fails first.
+# A failed run leaves no empty directory. Not checked with MPI, because mpirun
+# can kill the process before.
 if [ $# = 1 ]; then
   if solve "$TMP/no-data.txt" "$TMP/out/run/"; then fail "it ran without data"; fi
   [ ! -e "$TMP/out/run" ] || fail "the failed run left its directory"

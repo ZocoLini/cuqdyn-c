@@ -22,11 +22,8 @@
 #define PARAMETER_TOLERANCE 1
 
 /*
- * saCeSS splits maxevaluation over the ranks of a run, so 17 or 32 ranks on one
- * of these small problems leave each island too few evaluations to reach the
- * expected parameters. Under MPI each group of up to this many ranks solves the
- * scenarios on its own instead, which still runs saCeSS (and the sequential eSS
- * on a last group of one to three ranks).
+ * With many ranks each one has too few evaluations for these small problems, so
+ * they are split into groups of this size at most.
  */
 #define RANKS_PER_GROUP 4
 

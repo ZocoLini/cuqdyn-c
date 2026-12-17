@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test_converter.sh PYTHON SOURCE_DIR
-# Converts the lotka-volterra-partobs XML files kept under tests/data/converter
-# and checks that the output matches the JSON files shipped with the example.
+# The converted XML files must be the same as the JSON files of the example.
 
 set -euo pipefail
 

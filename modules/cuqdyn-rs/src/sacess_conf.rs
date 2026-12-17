@@ -1,8 +1,6 @@
-//! The optimiser settings handed to sacess.
+//! The settings of the optimiser for sacess.
 //!
-//! `SacessConfC` mirrors `modules/sacess/include/input/sacess_conf.h` field
-//! for field; that header is the source of truth. The pointers borrow from
-//! `SacessConfStorage`, which the context keeps alive next to it.
+//! `SacessConfC` has the same fields as `SacessConf` in sacess_conf.h.
 
 use std::{
     ffi::CString,
@@ -63,8 +61,7 @@ pub struct SacessConfC {
     pub init_solutions: *const c_double,
 }
 
-/// Owns what `SacessConfC` points into. The heap buffers do not move when
-/// this struct moves, so the pointers stay valid as long as it lives.
+/// Owns the data that `SacessConfC` points to.
 #[derive(Debug)]
 pub struct SacessConfStorage {
     solver: Option<CString>,
@@ -77,8 +74,7 @@ pub struct SacessConfStorage {
 /// What sacess reads as "use the default".
 const SACESS_DEFAULT: c_int = -1;
 
-/// Builds the C view of the optimiser settings of a validated config.
-/// Validation has already rejected NUL bytes and checked every length.
+/// Builds the C view of a checked config.
 pub fn build(conf: &CuqdynConfigRs) -> (SacessConfC, SacessConfStorage) {
     let problem = conf.problem();
     let os = conf.opt_solver();
@@ -151,8 +147,7 @@ pub fn build(conf: &CuqdynConfigRs) -> (SacessConfC, SacessConfStorage) {
     (c, storage)
 }
 
-/// Offsets of every field of `SacessConfC`, in declaration order, so a C
-/// test can compare them with `offsetof` on `SacessConf`.
+/// Field offsets of `SacessConfC`. A C test compares them with `SacessConf`.
 pub fn layout() -> (usize, Vec<usize>) {
     let offsets = vec![
         offset_of!(SacessConfC, log_scale),

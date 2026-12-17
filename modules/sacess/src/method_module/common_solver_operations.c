@@ -219,7 +219,7 @@ int extract_worst_index(double *populLocal, int tam, int D) {
     double max_value;
     int i, index;
 
-    // MIRAMOS O MELLOR
+    // Look for the worst one
     max_value = populLocal[0 * (D + 1) + D];
     index = 0;
     for (i = 0; i < tam; i++) {
@@ -382,7 +382,7 @@ double sumvar(double *Matriz, int sizeMatriz, int sizeVector) {
 
     vector1 = (double *) malloc(sizeMatriz* sizeof (double));
     vector_matrices = (double *) malloc(sizeVector* sizeof (double));
-    // VARIANZAS
+    // Variance of each variable
     for (i = 0; i < sizeVector; i++) {
         suma = 0.0;
         for (j = 0; j < sizeMatriz; j++) {
@@ -398,7 +398,7 @@ double sumvar(double *Matriz, int sizeMatriz, int sizeVector) {
         vector_matrices[i] = varian;
     }
 
-    // SUMA
+    // Sum of the variances
     suma = 0.0;
     for (j = 0; j < sizeVector; j++) {
         suma = suma + vector_matrices[j];
@@ -740,7 +740,7 @@ int extract_best_index(double *populLocal, int tam, int D) {
     double min_value;
     int i, index;
 
-    // MIRAMOS O MELLOR
+    // Look for the best one
     min_value = populLocal[0 * (D + 1) + D];
     index = 0;
     for (i = 0; i < tam; i++) {

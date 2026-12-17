@@ -2,14 +2,8 @@
 #define SACESS_CONF_H
 
 /*
- * The optimiser settings, as read and validated by cuqdyn from its JSON
- * configuration. cuqdyn-rs mirrors this struct field for field as
- * SacessConfC (modules/cuqdyn-rs/src/sacess_conf.rs); this header is the
- * source of truth for the layout, and a change here needs the same change
- * there.
- *
- * Every pointer is borrowed from the cuqdyn context and stays valid until
- * destroy_cuqdyn_context. A value of -1 means "use the sacess default".
+ * Settings of the optimiser, read from the JSON file. SacessConfC in cuqdyn-rs
+ * has the same fields: change both together. -1 is the sacess default.
  */
 
 #define SACESS_METHOD_ESS_SEQ 0

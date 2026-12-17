@@ -53,9 +53,8 @@ int main(int argc, char **argv)
 
     deallocateoutputfunction_(out, exp_total);
 
-    // A point that cannot be evaluated costs DBL_MAX, whatever the reason, so
-    // the optimiser drops it instead of the run stopping. One CVODES step is
-    // not enough to reach the first data time, so the integration fails.
+    // A point that cannot be evaluated costs DBL_MAX. With one CVODES step the
+    // integration fails.
     const char *caller_steps = getenv("CUQDYN_CVODES_MAX_NUM_STEPS");
     char *saved_steps = caller_steps != NULL ? strdup(caller_steps) : NULL;
     setenv("CUQDYN_CVODES_MAX_NUM_STEPS", "1", 1);
@@ -87,8 +86,7 @@ int main(int argc, char **argv)
     }
     deallocateoutputfunction_(out, exp_total);
 
-    // And for an integration that succeeds but leaves a cost that is not
-    // finite, here through an infinite data point.
+    // The same if the cost is not finite, here for an infinite data point.
     const sunrealtype saved_point = SM_ELEMENT_D(exp_total[0].yexp, 0, 1);
     SM_ELEMENT_D(exp_total[0].yexp, 0, 1) = INFINITY;
     out = obj_func(x, exp_total);

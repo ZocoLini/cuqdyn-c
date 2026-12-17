@@ -5,10 +5,7 @@
 
 /*
  * These structs mirror the #[repr(C)] definitions in cuqdyn-rs/src/context.rs
- * field for field. A change here needs the same change there.
- * comparing_rs_struct_to_c_struct_test only compares the Rust structs with each
- * other; cuqdyn_conf_layout() exports the Rust field offsets so that C can check
- * them against these structs.
+ * field for field: a change here needs the same change there.
  */
 
 typedef struct
@@ -87,13 +84,9 @@ typedef void *CuqDynContext;
 
 struct SacessConf;
 
-/*
- * Exports of cuqdyn-rs (modules/cuqdyn-rs/src/lib.rs), declared with their exact
- * Rust signatures so that a mismatch is a compile error.
- */
+/* Functions of cuqdyn-rs (modules/cuqdyn-rs/src/lib.rs). */
 
-/// Reads the JSON configuration and the optional solver-only override (NULL for
-/// none). On error it prints the file, the key and the reason, and returns NULL.
+/// Reads the configuration and the optional solver file (or NULL). Returns NULL on error.
 CuqDynContext build_cuqdyn_context_from_file(const char *config, const char *solver_override);
 void destroy_cuqdyn_context(CuqDynContext context);
 CuqdynConf *get_cuqdyn_conf(CuqDynContext context);

@@ -6,8 +6,7 @@
 #include "example_files.h"
 #include "run_config.h"
 
-/// Every shipped example must pass the pre-run check in this build, with the -s
-/// file the build needs.
+/// Every example must pass the check of this build.
 static const char *EXAMPLES[] = {
         "alpha-pinene", "alpha-pinene-partobs", "linear-cascade-partobs", "linear-cascade3-partobs",
         "logistic",     "lotka-volterra",       "lotka-volterra-partobs", "nfkb-partobs",

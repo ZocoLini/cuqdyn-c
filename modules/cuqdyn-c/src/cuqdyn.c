@@ -19,8 +19,7 @@
 #include <mpi.h>
 #endif
 
-/// Stop every rank. exit() on one rank alone would leave rank 0 waiting for its
-/// refits; stdio is flushed first because MPI_Abort does not do it.
+/// Stops every rank. MPI_Abort does not flush stdio, so it is done before.
 static void cuqdyn_fatal(const int code)
 {
     fflush(NULL);
@@ -133,8 +132,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         exit(1);
     }
 
-    // Every rank checks and stops on its own, before any fit, so none is left
-    // waiting in a broadcast for a rank that has already exited.
+    // Every rank does the same check, so all of them stop.
     char check_msg[512];
     if (cuqdyn_check_run_config(config, sacess_conf, &data, check_msg, sizeof(check_msg)) != 0)
     {
@@ -214,8 +212,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
     MPI_Comm group_comm;
     MPI_Comm_split(MPI_COMM_WORLD, (int) groups.group, rank, &group_comm);
 
-    // The sequential eSS runs alone in rank 0 for the full-data fit and in the
-    // leader of each group for the refits. SaCeSS takes every process.
+    // SaCeSS uses every process, and the sequential eSS only the first of each group.
     const bool runs_full_fit = sacess || rank == 0;
     const bool runs_refits = sacess || is_leader;
     const EssComm full_fit_comm = sacess ? MPI_COMM_WORLD : MPI_COMM_SELF;
@@ -287,8 +284,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         TransposedStates predicted_obs_states = solve_ode(predicted_params, initial_condition, t0, scaled_times, NULL);
         if (predicted_obs_states == NULL)
         {
-            // Unlike a trial point inside the fit, a refit cannot be dropped:
-            // its row of the ensemble would be missing.
+            // A refit cannot be dropped: its row would be missing.
             fprintf(stderr, "ERROR: could not integrate the ODE with the parameters refitted without time point %ld\n",
                     i);
             cuqdyn_fatal(1);

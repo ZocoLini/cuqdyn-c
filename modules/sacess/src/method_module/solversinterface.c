@@ -33,8 +33,7 @@ static int free_finished_comms(MPI_Comm comm, int keyval, void *attribute, void 
     (void) attribute;
     (void) extra_state;
 
-    // MPI_Comm_free is collective: every rank goes through its runs in the
-    // order it took part in them, so the ranks of each one meet.
+    // MPI_Comm_free is collective: every rank follows the same order.
     for (int i = 0; i < n_finished_comms; ++i)
     {
         MPI_Comm_free(&finished_comms[i]);
@@ -47,18 +46,13 @@ static int free_finished_comms(MPI_Comm comm, int keyval, void *attribute, void 
     return MPI_SUCCESS;
 }
 
-// Puts off freeing the communicator of a finished run until MPI_Finalize.
-//
-// Some stop messages of the run may still be on their way. Once its
-// communicator is freed, MPI is free to give its context id to the next one it
-// creates, and Open MPI does: the late messages then reach the next run, which
-// takes them as its own and stops right after its initial population.
+// Keeps the communicator of a finished run until MPI_Finalize. If it was freed
+// now, its late stop messages could reach the next run and stop it.
 static void keep_comm_until_finalize(const MPI_Comm comm)
 {
     if (n_finished_comms == 0)
     {
-        // MPI_Finalize starts by deleting the attributes of MPI_COMM_SELF, with
-        // the rest of MPI still working.
+        // MPI_Finalize deletes these attributes first, when MPI still works.
         int keyval;
 
         MPI_Comm_create_keyval(MPI_COMM_NULL_COPY_FN, free_finished_comms, &keyval, NULL);
@@ -115,17 +109,13 @@ int execute_Solver(experiment_total *exp1, result_solver *result, void *(*functi
     //     error = execute_serial_solver(exp1, result, maxfunevals, exp1->test.VTR, function);
     // }
 
-    // In an MPI build sacess runs over the group of ranks the caller hands each
-    // run, see execution.comm. The parallel methods need SACESS_MIN_WORKERS of
-    // them and one more, the coordinator. Below that the first rank runs the
-    // sequential eSS alone and hands its result to the others. The config itself cannot ask for it, see load_configuration.
+    // With enough processes it runs SaCeSS. If not, the first rank runs the sequential
+    // eSS and sends its result to the others.
 #ifdef MPI
     if (exp1->execution.NPROC > SACESS_MIN_WORKERS && exp1->methodScatterSearch != NULL)
     {
-        // Each run gets its own copy of the group. The ranks keep sending stop
-        // messages after the others have stopped listening, and on the shared
-        // group the next run would take them as its own and stop at once. For
-        // the same reason the copy is not freed here.
+        // Every run has its own communicator, so its late stop messages do not reach
+        // the next one.
         const MPI_Comm group = exp1->execution.comm;
 
         MPI_Comm_dup(group, &exp1->execution.comm);

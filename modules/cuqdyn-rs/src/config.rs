@@ -1,11 +1,7 @@
-//! The JSON configuration format: structs, parsing and validation.
+//! Reads and checks the JSON configuration.
 //!
-//! One file holds three blocks: `problem` (the model), `cuqdyn-c_options` (the
-//! UQ settings) and `opt_solver` (the optimiser). A second file (`-s`) may
-//! replace `opt_solver`. The number of states and of parameters is not written
-//! anywhere: it comes from `ode_expr` and from `bounds`.
-//! Unknown keys are errors, an explicit `null` is an error, and every error
-//! names the file and the key path.
+//! It has three blocks: `problem`, `cuqdyn-c_options` and `opt_solver`. A second
+//! file (`-s`) can replace `opt_solver`. Unknown keys and `null` are errors.
 
 use std::{
     convert::TryFrom,
@@ -90,8 +86,7 @@ impl de::Visitor<'_> for IntegralVisitor {
         if !v.is_finite() || v.fract() != 0.0 {
             return Err(E::custom(format!("expected an integral number, got {}", v)));
         }
-        // Every target type is at most 64 bits wide; anything larger is out of
-        // range whatever the key.
+        // More than 64 bits is always out of range.
         if v.abs() >= 9.3e18 {
             return Err(E::custom(format!("{} is out of range", v)));
         }
@@ -103,8 +98,7 @@ fn integral<'de, D: Deserializer<'de>>(d: D) -> Result<i128, D::Error> {
     d.deserialize_any(IntegralVisitor)
 }
 
-/// A C `int` written as any integral JSON number: `3e3` reads as 3000, while
-/// `2.5` and out-of-range values are errors rather than truncations.
+/// A C `int`: `3e3` is 3000, and `2.5` is an error.
 fn de_int<'de, D: Deserializer<'de>>(d: D) -> Result<c_int, D::Error> {
     let v = integral(d)?;
     c_int::try_from(v).map_err(|_| de::Error::custom(format!("{} does not fit in a C int", v)))
@@ -116,8 +110,7 @@ fn de_long<'de, D: Deserializer<'de>>(d: D) -> Result<c_long, D::Error> {
     c_long::try_from(v).map_err(|_| de::Error::custom(format!("{} does not fit in a C long", v)))
 }
 
-/// An integral count that sacess stores in a double: it must be exactly
-/// representable.
+/// An integer that sacess stores in a double.
 fn de_integral_f64<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     let v = integral(d)?;
     if v.abs() > MAX_EXACT_F64_INT {
@@ -203,8 +196,7 @@ fn auto_f64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
     d.deserialize_any(AutoF64Visitor)
 }
 
-/// An optional key whose explicit `null` is an error: omit the key to get
-/// the default.
+/// An optional key: it can be missing, but not `null`.
 fn not_null<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -273,11 +265,7 @@ fn no_vtr() -> f64 {
 
 // --- Model and UQ settings -------------------------------------------------------
 
-/// Residual error model. Mirrors cuqdyn_weight_residuals.m.
-///
-/// The C side declares the matching struct fields as plain `int` because a C
-/// enum has no portable underlying type. `repr(i32)` pins it here instead, so
-/// the layout still matches while the value keeps its type.
+/// Residual error model, as cuqdyn_weight_residuals.m. C declares it as an int.
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -389,8 +377,7 @@ pub struct OptSolver {
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Run {
-    /// 1: the random solutions are generated in logarithm. 0: in the normal scale.
-    /// The search is always in the normal scale.
+    /// 1: the random solutions are generated in logarithm. 0: in normal scale.
     #[get = "pub"]
     #[serde(default = "one", deserialize_with = "de_int")]
     pub(crate) log_scale: c_int,
@@ -414,10 +401,7 @@ pub struct StoppingCriteria {
     #[get = "pub"]
     #[serde(default = "minus_one_f64")]
     pub(crate) maxtime: f64,
-    /// Stop once the cost reaches this value. It is an absolute threshold on
-    /// the cost, so no value is safe when the cost can be negative (a negative
-    /// log-likelihood, say). Absent, it is never reached, as in MEIGO without
-    /// problem.vtr; -1.7976931348623157e308 writes that out.
+    /// Stops when the cost reaches this value. Without it, never.
     #[get = "pub"]
     #[serde(default = "no_vtr")]
     pub(crate) vtr: f64,
@@ -446,15 +430,13 @@ pub struct Method {
     pub(crate) local_options: Option<LocalOptions>,
 }
 
-/// The scatter search. Every key but `solver` may be left out or set to
-/// "auto", which gives the sacess default.
+/// The scatter search. Without a key, or with "auto", it is the sacess default.
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct GlobalSearch {
     #[get = "pub"]
     pub(crate) solver: GlobalSolver,
-    /// Size of the population (the refset of sacess). SaCeSS gives every
-    /// process its own size and ignores this one.
+    /// Size of the population. Not used by SaCeSS: every process has its own.
     #[get = "pub"]
     #[serde(default, deserialize_with = "auto_int")]
     pub(crate) dim_pop: Option<c_int>,
@@ -515,8 +497,7 @@ pub enum ParallelizationName {
     Island = 1,
 }
 
-/// SaCeSS settings. sacess has no defaults for them, so the "auto" values are
-/// the `AUTO_*` constants below.
+/// Settings of SaCeSS. "auto" takes the `AUTO_*` constants below.
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Parallelization {
@@ -568,8 +549,7 @@ pub struct Problem {
     #[get = "pub"]
     #[serde(default)]
     pub(crate) description: String,
-    /// One equation per state, or a compiled-model identifier as the only
-    /// string.
+    /// One equation per state, or the name of a compiled model.
     #[get = "pub"]
     #[serde(deserialize_with = "de_trimmed_strings")]
     pub(crate) ode_expr: Vec<String>,
@@ -577,8 +557,7 @@ pub struct Problem {
     pub(crate) cvodes_tolerances: Tolerances,
     #[get = "pub"]
     pub(crate) bounds: Bounds,
-    /// Starting points, one value per parameter each. Only the first one is
-    /// warm started and time scaled by cuqdyn.
+    /// Starting points. Only the first one is warm started and time scaled.
     #[get = "pub"]
     pub(crate) init_solutions: Vec<Vec<f64>>,
     #[get = "pub"]
@@ -623,8 +602,7 @@ pub struct CuqdynConfigRs {
     pub(crate) opt_solver: OptSolver,
 }
 
-/// The `-s` file: only the optimiser settings, which replace those of the
-/// main file. `name` and `description` are accepted and ignored.
+/// The `-s` file: its `opt_solver` replaces the one of the main file.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SolverFile {
@@ -637,8 +615,7 @@ pub struct SolverFile {
 
 // --- Parsing ---------------------------------------------------------------------
 
-/// nl2sol.dn2gb uses the Jacobian, calculated from the sensitivities of the model, and nl2sol.dn2fb
-/// finite differences.
+/// dn2gb uses the Jacobian of the model, and dn2fb finite differences.
 const LOCAL_SOLVERS: [&str; 3] = ["dhc", "nl2sol.dn2gb", "nl2sol.dn2fb"];
 
 fn read_file(file: &str) -> Result<String, ConfigError> {
@@ -655,8 +632,7 @@ fn read_file(file: &str) -> Result<String, ConfigError> {
     Ok(text)
 }
 
-/// Parses one JSON document into `T`, with the key path in every error and
-/// nothing allowed after the document.
+/// Parses one JSON document. The errors name the key.
 pub fn parse_str<T: for<'de> Deserialize<'de>>(file: &str, text: &str) -> Result<T, ConfigError> {
     let mut de = serde_json::Deserializer::from_str(text);
     let value: T = serde_path_to_error::deserialize(&mut de).map_err(|e| {
@@ -691,8 +667,7 @@ impl CuqdynConfigRs {
         self.problem.bounds.lb.len() as i32
     }
 
-    /// Reads `config` and, when given, the solver-only `solver_override`,
-    /// then validates the result.
+    /// Reads `config` and the optional `solver_override`, and checks the result.
     pub fn from_files(config: &str, solver_override: Option<&str>) -> Result<Self, ConfigError> {
         let mut conf: Self = parse_str(config, &read_file(config)?)?;
         let mut source = config.to_string();
@@ -706,9 +681,7 @@ impl CuqdynConfigRs {
         Ok(conf)
     }
 
-    /// Checks every rule that needs no data. The data-dependent checks
-    /// (lengths of sigma and of the weights against the observed states, the
-    /// state count of the data file) are done in C once the data is read.
+    /// The checks that do not need the data. The rest are done in C.
     pub fn validate(&self) -> Result<(), Invalid> {
         self.validate_model()?;
         self.validate_bounds()?;
@@ -1246,8 +1219,7 @@ mod tests {
         serde_json::from_str(BASE).unwrap()
     }
 
-    /// Sets `path` (dotted, with numeric segments for arrays) to `v`, or
-    /// removes the key when `v` is None.
+    /// Sets `path` to `v`, or removes the key if `v` is None.
     fn edit(mut doc: Value, path: &str, v: Option<Value>) -> Value {
         let keys: Vec<&str> = path.split('.').collect();
         let (last, parents) = keys.split_last().unwrap();

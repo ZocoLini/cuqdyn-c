@@ -14,8 +14,7 @@
 
 #define BAD TEST_DATA_DIR "/bad-configs/"
 
-/// The reader itself must refuse the file: context is NULL, and Rust has
-/// printed the file, the key and the reason.
+/// The reader must refuse the file.
 static void expect_reader_error(const char *config, const char *solver_override)
 {
     CuqDynContext context = init_cuqdyn_context_from_file(config, solver_override);
@@ -38,7 +37,7 @@ static void expect_data_error(const char *data_file)
     assert(rc != 0);
 }
 
-/// The file reads, but the pre-run check refuses it with a message naming key.
+/// The file is read, but the check refuses it with a message that names key.
 static void expect_check_error(const char *config, const char *solver_override, const char *data_file, const char *key)
 {
     CuqDynContext context = init_cuqdyn_context_from_file(config, solver_override);
@@ -57,8 +56,7 @@ static void expect_check_error(const char *config, const char *solver_override, 
     destroy_cuqdyn_context(context);
 }
 
-/// The settings the solver does not use: one warning each, and none in the
-/// shipped files.
+/// One warning for each setting that the solver does not use.
 static void check_warnings(void)
 {
     CuqDynContext context = init_cuqdyn_context_from_file(example_file("logistic", "ess_cuqdyn.json"), NULL);
@@ -138,8 +136,7 @@ int main()
     expect_reader_error(BAD "sigma-zero.json", NULL);
     expect_reader_error(BAD "sigma-out-of-range.json", NULL);
 
-    // Data files read_data_file refuses: no rows, a single column, and fewer
-    // numbers than the header gives.
+    // Bad data files: no rows, one column, and fewer numbers than the header says.
     expect_data_error(BAD "zero-rows.txt");
     expect_data_error(BAD "one-column.txt");
     expect_data_error(BAD "short.txt");

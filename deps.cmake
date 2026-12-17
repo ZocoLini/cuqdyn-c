@@ -21,9 +21,7 @@ endif()
 
 ### CVODES library type ###
 
-# A dependency that used to be configured here, before CVODES, left
-# BUILD_SHARED_LIBS off in the cache through its option(). CVODES defaults it
-# on; pinning both keeps CVODES building the static libraries only, as before.
+# Only the static libraries of CVODES.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(BUILD_STATIC_LIBS ON CACHE BOOL "" FORCE)
 

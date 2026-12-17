@@ -1,5 +1,4 @@
-// The scale to generate random solutions: which variables are in logarithm, the
-// values that come out, and the solutions of a whole fit.
+// The generation of random solutions in logarithm.
 
 #include <assert.h>
 #include <math.h>
@@ -131,8 +130,8 @@ static void test_table(void)
     destroy_experiment(exp);
 }
 
-// The linker sends here every random solution of a fit (see CMakeLists.txt): each
-// one that is generated has to go back to the normal scale before the next one
+// The linker sends here every random solution (see CMakeLists.txt). Each one must
+// be back in normal scale before the next.
 static double solutions[100000][2];
 static int n_solutions;
 static int fitting;

@@ -18,7 +18,7 @@ extern "C" {
 #include <sundials/sundials_nvector.h>
 #include <time.h>
 
-// Used here and by every includer; they used to arrive through the problem header of the removed library.
+// Used here and by the files that include this one.
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
@@ -315,8 +315,8 @@ extern "C" {
         SUNMatrix yexp;
         N_Vector initial_values;
         int *observed_idx;
-        /// Jacobian of the residuals at x, n_residuals x dim by columns, for nl2sol.dn2gb. data is this
-        /// struct. Returns 0 if it was calculated. NULL: the solver uses finite differences.
+        /// Jacobian of the residuals for nl2sol.dn2gb, by columns. Returns 0 on success.
+        /// NULL: finite differences.
         int (*jacobian)(double *x, void *data, double *dr);
     }experiment_total;
 

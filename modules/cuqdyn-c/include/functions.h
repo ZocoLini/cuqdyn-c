@@ -16,10 +16,8 @@ int ode_model_fun(sunrealtype t, N_Vector y, N_Vector ydot, void *data);
 void *obj_func(double *x, void *data);
 
 /*
- * Jacobian of the weighted residuals of obj_func, in the same order, by columns:
- * dr[p * n_residuals + i] is the derivative of residual i to parameter p. It
- * comes from the forward sensitivities of CVODES, in one integration. Returns 0
- * on success.
+ * Jacobian of the residuals of obj_func, by columns, from the sensitivities of
+ * CVODES. Returns 0 on success.
  */
 int obj_jacobian(double *x, void *data, double *dr);
 

@@ -33,9 +33,7 @@ static const Scenario SCENARIOS[] = {
         {"lotka-volterra-partobs", "Lotka-Volterra, predator hidden", 2, 1, 0},
         {"alpha-pinene-partobs", "Alpha-pinene, 4 of 5 states observed", 5, 4, 0},
         {"sir-partobs", "SIR, 2 of 3 states hidden", 3, 1, 1},
-        // NF-kB is left out of the default run: 15 states and 29 parameters make
-        // it far slower than the rest. example-files/nfkb-partobs/ carries its
-        // files.
+        // Without NF-kB, because it is very slow.
 };
 
 static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);

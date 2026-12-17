@@ -53,8 +53,7 @@ fi
 # --- clang-tidy --------------------------------------------------------------
 echo "${YELLOW}==> clang-tidy${NC}"
 
-# The newest one: CI restores the builds of main from its cache, and they do not
-# know the files and definitions that a branch adds.
+# The newest one: the builds that CI restores from main can be too old.
 BUILD_DIR=""
 for candidate in build/*/compile_commands.json; do
   if [ -f "$candidate" ] &&
