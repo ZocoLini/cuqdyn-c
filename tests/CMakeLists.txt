@@ -73,9 +73,9 @@ target_link_options(
 )
 
 # test_nl2sol counts the calls of the library to obj_jacobian
-if (NOT CUQDYN_MPI)
+if(NOT CUQDYN_MPI)
     target_link_options(test_nl2sol PRIVATE "LINKER:--wrap=obj_jacobian")
-endif ()
+endif()
 
 add_test(
     NAME test_module_version
@@ -86,7 +86,10 @@ set(cli_conf ess_cuqdyn.json)
 if(CUQDYN_MPI)
     set(cli_conf sacess_cuqdyn.json)
     set(cli_launch
-        ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 4 --oversubscribe
+        ${MPIEXEC_EXECUTABLE}
+        ${MPIEXEC_NUMPROC_FLAG}
+        4
+        --oversubscribe
     )
 endif()
 add_test(

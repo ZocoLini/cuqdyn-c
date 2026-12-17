@@ -369,12 +369,15 @@ static void test_small_parameters(void)
 
 // The linker sends here the calls to obj_jacobian of the library (see CMakeLists.txt)
 static int model_jacobian_calls;
+// The linker needs these names
+// NOLINTBEGIN(bugprone-reserved-identifier)
 int __real_obj_jacobian(double *x, void *data, double *dr);
 int __wrap_obj_jacobian(double *x, void *data, double *dr)
 {
     ++model_jacobian_calls;
     return __real_obj_jacobian(x, data, dr);
 }
+// NOLINTEND(bugprone-reserved-identifier)
 
 // A whole fit with the solver of the configuration file. Returns its cost.
 static double fit(const char *solver_file)

@@ -59,8 +59,8 @@ static void run_scenario(const Scenario *scenario, const EssComm comm)
     SUNMatrix yexp = data.observed_data;
     N_Vector initial_values = copy_matrix_column(yexp, 0, 0, SM_ROWS_D(yexp));
 
-    N_Vector xbest = execute_ess_solver(get_sacess_conf(context), OUTPUT_PATH, texp, yexp, initial_values,
-                                        NULL, data.observed_idx, comm);
+    N_Vector xbest = execute_ess_solver(get_sacess_conf(context), OUTPUT_PATH, texp, yexp, initial_values, NULL,
+                                        data.observed_idx, comm);
 
     int ok = 1;
     for (int i = 0; i < scenario->n_parameters; ++i)

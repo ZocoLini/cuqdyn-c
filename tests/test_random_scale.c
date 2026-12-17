@@ -138,6 +138,8 @@ static int n_solutions;
 static int fitting;
 static int in_random_scale;
 
+// The linker needs these names
+// NOLINTBEGIN(bugprone-reserved-identifier)
 void __real_randomtonormal_(void *exp, double *x);
 void __wrap_randomtonormal_(void *exp, double *x)
 {
@@ -169,6 +171,7 @@ void __wrap___common_functions_MOD_random_vector_5(void *exp, void *x, void *d, 
     in_random_scale = 1;
     __real___common_functions_MOD_random_vector_5(exp, x, d, lower, upper, part);
 }
+// NOLINTEND(bugprone-reserved-identifier)
 
 static N_Vector fit(const char *conf)
 {

@@ -169,7 +169,8 @@ long cuqdyn_fit_groups(const ParallelOptions *options, const long nproc, const l
     if (size > 1 && size <= min_workers)
     {
         snprintf(msg, msg_len,
-                 "parallel_fits: %ld fit(s) on %ld processes leave %ld worker(s) + 1 coordinator to each one, but SaCeSS "
+                 "parallel_fits: %ld fit(s) on %ld processes leave %ld worker(s) + 1 coordinator to each one, but "
+                 "SaCeSS "
                  "needs at least %ld workers. Use mpirun -np %ld",
                  fits, nproc, size - 1, min_workers, fits * (min_workers + 1));
         return 0;

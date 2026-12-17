@@ -413,7 +413,9 @@ def convert_local_options(method, mp):
     if solver not in LOCAL_SOLVERS:
         fail(
             lp + "/solver",
-            "{!r} is not supported; use dhc, nl2sol.dn2gb or nl2sol.dn2fb".format(solver),
+            "{!r} is not supported; use dhc, nl2sol.dn2gb or nl2sol.dn2fb".format(
+                solver
+            ),
         )
     local_items = [("solver", solver)]
     optional_int(local_items, lo, "tol", lp, k + "tol")
@@ -431,7 +433,9 @@ def convert_local_options(method, mp):
         if finish not in LOCAL_SOLVERS:
             fail(
                 lp + "/finish",
-                "{!r} is not supported; use dhc, nl2sol.dn2gb or nl2sol.dn2fb".format(finish),
+                "{!r} is not supported; use dhc, nl2sol.dn2gb or nl2sol.dn2fb".format(
+                    finish
+                ),
             )
         local_items.append(("finish", finish))
     optional_int(local_items, lo, "bestx", lp, k + "bestx")

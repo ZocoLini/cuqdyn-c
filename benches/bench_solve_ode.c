@@ -1,8 +1,8 @@
+#include <stdio.h>
+
 #include "bench_options.h"
 #include "bench_wrapper.h"
 #include "config.h"
-
-#include <stdio.h>
 
 int main()
 {

@@ -127,8 +127,7 @@ void *obj_func(double *x, void *data)
 
     if (result != NULL && SM_COLUMNS_D(result) != cols)
     {
-        fprintf(stderr, "ERROR: yexp has %ld time points but the ODE result has %ld\n", cols,
-                SM_COLUMNS_D(result));
+        fprintf(stderr, "ERROR: yexp has %ld time points but the ODE result has %ld\n", cols, SM_COLUMNS_D(result));
         exit(-1);
     }
 
@@ -207,8 +206,8 @@ int obj_jacobian(double *x, void *data, double *dr)
     memcpy(NV_DATA_S(parameters), x, n_params * sizeof(sunrealtype));
 
     Sensitivities sensitivities = {0};
-    TransposedStates result =
-            solve_ode(parameters, exptotal->initial_values, NV_Ith_S(exptotal->texp, 0), exptotal->texp, &sensitivities);
+    TransposedStates result = solve_ode(parameters, exptotal->initial_values, NV_Ith_S(exptotal->texp, 0),
+                                        exptotal->texp, &sensitivities);
     N_VDestroy(parameters);
 
     if (result == NULL)
