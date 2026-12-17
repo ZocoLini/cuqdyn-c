@@ -33,9 +33,7 @@ static const Scenario SCENARIOS[] = {
         {"lotka-volterra-partobs", "Lotka-Volterra, predator hidden", 2, 1, 0},
         {"alpha-pinene-partobs", "Alpha-pinene, 4 of 5 states observed", 5, 4, 0},
         {"sir-partobs", "SIR, 2 of 3 states hidden", 3, 1, 1},
-        // NF-kB is left out of the default run: 15 states and 29 parameters make
-        // it far slower than the rest. example-files/nfkb-partobs/ carries its
-        // files.
+        // Without NF-kB, because it is very slow.
 };
 
 static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);
@@ -48,7 +46,14 @@ static void run_scenario(const Scenario *scenario, int rank)
     // Written inside the build tree so a test run never dirties the examples.
     const char *output_file = "cuqdyn_output";
 
-    CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file, example_solver_override(scenario->model));
+    CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file, NULL);
+
+#ifdef MPI
+    // SaCeSS when the processes can be split into groups of 4, the sequential eSS otherwise.
+    int nproc;
+    MPI_Comm_size(MPI_COMM_WORLD, &nproc);
+    get_cuqdyn_conf(context)->parallel.sacess_workers = nproc % 4 == 0 ? 3 : 0;
+#endif
 
     CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, output_file);
 

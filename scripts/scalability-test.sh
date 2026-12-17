@@ -17,7 +17,9 @@ PROCS_LIST=(2 3 5 6 10 15 30)
 REPEATS=3
 
 # === OUTPUT ===
-mkdir -p "output/scalability"
+mkdir -p "output"
+# The program creates the output directories, and they must be new.
+RUN_DIR="output/scalability/$(date +%Y%m%d_%H%M%S)"
 OUT_FILE="output/scalability_results.txt"
 echo "Variant,Procs,Iteration,Metric,Value,Unit" >"$OUT_FILE"
 
@@ -29,13 +31,12 @@ for VARIANT in "${VARIANTS[@]}"; do
   if [[ "$VARIANT" == "serial" ]]; then
     echo "  Serial run (1 proc only)..."
     for ((R = 1; R <= "$REPEATS"; R++)); do
-      mkdir -p "output/scalability/$VARIANT/$R"
       START_TIME=$(date +%s.%N)
 
       ./build-"$VARIANT"/modules/cli/cli solve \
-        -c example-files/"$EXAMPLE"/cuqdyn.json \
+        -c example-files/"$EXAMPLE"/ess_cuqdyn.json \
         -d example-files/"$EXAMPLE"/data.txt \
-        -o "output/scalability/$VARIANT/$R"
+        -o "$RUN_DIR/$VARIANT/$R"
 
       END_TIME=$(date +%s.%N)
       ELAPSED_TIME=$(echo "$END_TIME - $START_TIME" | bc)
@@ -46,14 +47,12 @@ for VARIANT in "${VARIANTS[@]}"; do
     for PROCS in "${PROCS_LIST[@]}"; do
       echo "  Running with $PROCS processes..."
       for ((R = 1; R <= "$REPEATS"; R++)); do
-        mkdir -p "output/scalability/$VARIANT/$PROCS/$R"
         START_TIME=$(date +%s.%N)
 
         srun --ntasks="$PROCS" --cpus-per-task=1 ./build-"$VARIANT"/modules/cli/cli solve \
-          -c example-files/"$EXAMPLE"/cuqdyn.json \
-          -s example-files/"$EXAMPLE"/sacess-mpi.json \
+          -c example-files/"$EXAMPLE"/sacess_cuqdyn.json \
           -d example-files/"$EXAMPLE"/data.txt \
-          -o "output/scalability/$VARIANT/$PROCS/$R"
+          -o "$RUN_DIR/$VARIANT/$PROCS/$R"
 
         END_TIME=$(date +%s.%N)
         ELAPSED_TIME=$(echo "$END_TIME - $START_TIME" | bc)

@@ -15,6 +15,12 @@ int ode_model_fun(sunrealtype t, N_Vector y, N_Vector ydot, void *data);
  */
 void *obj_func(double *x, void *data);
 
+/*
+ * Jacobian of the residuals of obj_func, by columns, from the sensitivities of
+ * CVODES. Returns 0 on success.
+ */
+int obj_jacobian(double *x, void *data, double *dr);
+
 /// Residual weight applied to the given observed state, per the residual model.
 sunrealtype cuqdyn_residual_weight(const CostOptions *cost, int observed_state);
 

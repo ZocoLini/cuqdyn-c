@@ -4,6 +4,7 @@
 #include <ess_solver.h>
 #include <math.h>
 #include <nvector/nvector_serial.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +18,23 @@
 #ifdef MPI
 #include <mpi.h>
 #endif
+
+/// Stops every rank. MPI_Abort does not flush stdio, so it is done before.
+static void cuqdyn_fatal(const int code)
+{
+    fflush(NULL);
+#ifdef MPI
+    int initialized = 0;
+    int finalized = 0;
+    MPI_Initialized(&initialized);
+    MPI_Finalized(&finalized);
+    if (initialized && !finalized)
+    {
+        MPI_Abort(MPI_COMM_WORLD, code);
+    }
+#endif
+    exit(code);
+}
 
 #ifdef MPI
 /// Size of part `part` when `total` is split into `parts` as evenly as possible, the first parts taking the remainder.
@@ -39,16 +57,11 @@ typedef struct
     long group;
 } Groups;
 
-static Groups make_groups(const long refits, const int nproc, const int rank)
+static Groups make_groups(const long n_groups, const int nproc, const int rank)
 {
     Groups groups;
 
-    groups.n_groups = refits < nproc ? refits : nproc;
-    if (groups.n_groups < 1)
-    {
-        groups.n_groups = 1;
-    }
-
+    groups.n_groups = n_groups;
     groups.group = 0;
     while (rank >= share_start(nproc, groups.n_groups, groups.group) + share_size(nproc, groups.n_groups, groups.group))
     {
@@ -119,13 +132,34 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         exit(1);
     }
 
-    // Every rank checks and stops on its own, before any fit, so none is left
-    // waiting in a broadcast for a rank that has already exited.
+    // Every rank does the same check, so all of them stop.
     char check_msg[512];
     if (cuqdyn_check_run_config(config, sacess_conf, &data, check_msg, sizeof(check_msg)) != 0)
     {
         fprintf(stderr, "ERROR: invalid configuration for %s: %s\n", data_file, check_msg);
         exit(1);
+    }
+    bool sacess = false;
+#ifdef MPI
+    const long n_groups = cuqdyn_fit_groups(&config->parallel, nproc, data.m - 1, check_msg, sizeof(check_msg));
+    if (n_groups == 0)
+    {
+        if (rank == 0)
+        {
+            fprintf(stderr, "ERROR: %s\n", check_msg);
+        }
+        destroy_cuqdyn_data(&data);
+        return NULL;
+    }
+    sacess = cuqdyn_uses_sacess(&config->parallel, nproc, n_groups);
+    if (rank == 0)
+    {
+        cuqdyn_print_fit_groups(nproc, data.m - 1, n_groups, sacess, stdout);
+    }
+#endif
+    if (rank == 0)
+    {
+        cuqdyn_print_config_warnings(sacess_conf, sacess, stderr);
     }
 
     N_Vector times = data.times;
@@ -167,8 +201,8 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
     N_Vector initial_params = New_Serial(config->ode_expr.p_count);
 
 #ifdef MPI
-    // Computed by every rank from nproc and m alone, so it needs no communication.
-    const Groups groups = make_groups(m - 1, nproc, rank);
+    // Every rank gets the same groups, so it needs no communication.
+    const Groups groups = make_groups(n_groups, nproc, rank);
     // The group's first rank leads it and reports to rank 0.
     const int is_leader = rank == share_start(nproc, groups.n_groups, groups.group);
     // Refits of the group and the first of them, 1-based like the loop index.
@@ -177,8 +211,17 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 
     MPI_Comm group_comm;
     MPI_Comm_split(MPI_COMM_WORLD, (int) groups.group, rank, &group_comm);
+
+    // SaCeSS uses every process, and the sequential eSS only the first of each group.
+    const bool runs_full_fit = sacess || rank == 0;
+    const bool runs_refits = sacess || is_leader;
+    const EssComm full_fit_comm = sacess ? MPI_COMM_WORLD : MPI_COMM_SELF;
+    const EssComm refit_comm = sacess ? group_comm : MPI_COMM_SELF;
 #else
-    const EssComm group_comm = ESS_COMM_WORLD;
+    const bool runs_full_fit = true;
+    const bool runs_refits = true;
+    const EssComm full_fit_comm = ESS_COMM_WORLD;
+    const EssComm refit_comm = ESS_COMM_WORLD;
     const int is_leader = 1;
     const long iterations = m - 1;
     const long start_index = 1;
@@ -193,7 +236,8 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         predicted_params_matrix = NewDenseMatrix(m - 1, config->ode_expr.p_count);
     }
 
-    // The full-data fit, spread over every rank.
+    // The full-data fit.
+    if (runs_full_fit)
     {
         N_Vector texp = copy_vector_remove_indices(scaled_times, create_array((long[]) {}, 0));
         SUNMatrix yexp = copy_matrix_remove_rows(observed_data, create_array((long[]) {}, 0));
@@ -201,7 +245,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
 
         N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
-                                                       NULL, data.observed_idx, ESS_COMM_WORLD);
+                                                       NULL, data.observed_idx, full_fit_comm);
 
         memcpy(NV_DATA_S(initial_params), NV_DATA_S(predicted_params),
                NV_LENGTH_S(predicted_params) * sizeof(sunrealtype));
@@ -217,7 +261,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
     N_Vector residuals = New_Serial(n);
     const long end_index = iterations + start_index;
 
-    for (long i = start_index; i < end_index; ++i)
+    for (long i = start_index; i < end_index && runs_refits; ++i)
     {
         LongArray indices_to_remove = create_array((long[]) {i + 1}, 1);
 
@@ -227,7 +271,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
 
         N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
-                                                       initial_params, data.observed_idx, group_comm);
+                                                       initial_params, data.observed_idx, refit_comm);
 
         // Only the leader of a group hands the refit on.
         if (!is_leader)
@@ -238,6 +282,13 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 
         // Saving the ode solution data obtained with the predicted params
         TransposedStates predicted_obs_states = solve_ode(predicted_params, initial_condition, t0, scaled_times, NULL);
+        if (predicted_obs_states == NULL)
+        {
+            // A refit cannot be dropped: its row would be missing.
+            fprintf(stderr, "ERROR: could not integrate the ODE with the parameters refitted without time point %ld\n",
+                    i);
+            cuqdyn_fatal(1);
+        }
 
         for (int j = 0; j < n_obs; ++j)
         {
@@ -318,7 +369,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 #ifdef MPI
     MPI_Comm_free(&group_comm);
 
-    printf("%ld iterations of rank %d finalized\n", iterations, rank);
+    printf("%ld iterations of rank %d finalized\n", runs_refits ? iterations : 0L, rank);
 #endif
 
     if (rank != 0)

@@ -2,7 +2,7 @@
  * File:   dynamic_list.c
  * Author: david
  *
- * Created on 14 de enero de 2013, 16:00
+ * Created on 14 January 2013, 16:00
  */
 //#ifdef MPI
 #include <float.h>

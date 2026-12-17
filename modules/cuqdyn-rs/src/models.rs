@@ -20,14 +20,118 @@ struct GenericModel<'e> {
     stack: Vec<f64>,
 }
 
+/// The largest index that fee can read.
+const MAX_INDEX: usize = u8::MAX as usize;
+
+/// Refuses what fee reads wrong without an error: names other than p0 or y0,
+/// brackets without their pair, and a sign after ^.
+fn check_expr(expr: &str, p_count: usize, y_count: usize) -> Result<(), String> {
+    let bytes = expr.as_bytes();
+    let mut brackets: Vec<u8> = Vec::new();
+    let mut i = 0;
+
+    while i < bytes.len() {
+        let c = bytes[i];
+        let start = i;
+        i += 1;
+
+        match c {
+            b'(' | b'[' => brackets.push(c),
+            b')' | b']' => {
+                let open = if c == b')' { b'(' } else { b'[' };
+                if brackets.pop() != Some(open) {
+                    return Err(format!(
+                        "{:?} without its {:?}",
+                        char::from(c),
+                        char::from(open)
+                    ));
+                }
+            }
+            b'^' => {
+                // ^^ is the exclusive or, which has the same problem.
+                if bytes.get(i) == Some(&b'^') {
+                    i += 1;
+                }
+                let next = bytes[i..].iter().find(|b| !b.is_ascii_whitespace());
+                if matches!(next, Some(b'-') | Some(b'!')) {
+                    return Err("a signed exponent needs parentheses, as in y0 ^ (-1)".to_string());
+                }
+            }
+            b'0'..=b'9' | b'.' => {
+                while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
+                    i += 1;
+                }
+                let number = &expr[start..i];
+                if number.parse::<f64>().is_err() {
+                    return Err(format!("{:?} is not a number", number));
+                }
+                if matches!(bytes.get(i), Some(b'e') | Some(b'E')) {
+                    return Err(format!(
+                        "{:?}: numbers with an exponent are not supported, write all the digits",
+                        &expr[start..=i]
+                    ));
+                }
+            }
+            b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
+                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                    i += 1;
+                }
+                let name = &expr[start..i];
+                if matches!(bytes.get(i), Some(b'(') | Some(b'[')) {
+                    return Err(format!(
+                        "{:?}: functions are not supported in the equations",
+                        name
+                    ));
+                }
+                if name != "true" && name != "false" {
+                    check_name(name, p_count, y_count)?;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    match brackets.pop() {
+        Some(open) => Err(format!("{:?} is never closed", char::from(open))),
+        None => Ok(()),
+    }
+}
+
+fn check_name(name: &str, p_count: usize, y_count: usize) -> Result<(), String> {
+    let count = match name.as_bytes()[0] {
+        b'p' => p_count,
+        b'y' => y_count,
+        _ => 0,
+    };
+    let digits = &name[1..];
+    // Digits only, and no p01: parse alone would take "+1" and leading zeros.
+    let index = match digits.parse::<usize>() {
+        Ok(n) if n.to_string() == digits => Some(n),
+        _ => None,
+    };
+
+    match index {
+        Some(n) if n < count && n <= MAX_INDEX => Ok(()),
+        Some(n) if n < count => Err(format!(
+            "{:?}: the equations can only use indices up to {}; write the model in models.rs",
+            name, MAX_INDEX
+        )),
+        _ => Err(format!(
+            "unknown variable {:?}, only p0 to p{} and y0 to y{} exist",
+            name,
+            p_count.saturating_sub(1),
+            y_count.saturating_sub(1)
+        )),
+    }
+}
+
 impl<'e> GenericModel<'e> {
-    /// Compiles every equation, so a typo is reported while the configuration
-    /// is loaded instead of aborting the process later.
+    /// Compiles and evaluates every equation once, to find the typos at the start.
     fn new(cuqdyn_conf: &'e CuqdynConfigRs) -> Result<Self, Invalid> {
         let mut var_resolver = fee::IndexedResolver::new();
 
-        let p_count = *cuqdyn_conf.ode_expr().p_count();
-        let y_count = *cuqdyn_conf.ode_expr().y_count();
+        let p_count = cuqdyn_conf.p_count();
+        let y_count = cuqdyn_conf.y_count();
 
         var_resolver.add_id('p', p_count as usize);
         var_resolver.add_id('y', y_count as usize);
@@ -46,11 +150,20 @@ impl<'e> GenericModel<'e> {
 
         let mut exprs = Vec::new();
 
-        for (i, s) in cuqdyn_conf.ode_expr().expr().iter().enumerate() {
-            let expr = Expr::compile(s, &ctx).map_err(|e| Invalid {
-                path: format!("ode_expr.expr[{}]", i),
-                message: format!("unable to compile {:?}: {:?}", s, e),
-            })?;
+        for (i, s) in cuqdyn_conf.problem().ode_expr().iter().enumerate() {
+            let invalid = |message: String| Invalid {
+                path: format!("problem.ode_expr[{}]", i),
+                message: format!("{:?}: {}", s, message),
+            };
+
+            check_expr(s, p_count as usize, y_count as usize).map_err(invalid)?;
+
+            let expr = Expr::compile(s, &ctx).map_err(|e| invalid(e.to_string()))?;
+
+            // The value does not matter. Errors such as "p0 *" only appear here.
+            expr.eval(&ctx, &mut Vec::new())
+                .map_err(|_| invalid("missing operand or operator".to_string()))?;
+
             exprs.push(expr);
         }
 
@@ -158,8 +271,7 @@ impl Model for Nfkb {
     }
 }
 
-/// The hard-coded models, selected by putting their identifier in
-/// `ode_expr.expr` instead of the equations.
+/// The compiled models, chosen by their name in `problem.ode_expr`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompiledModel {
     Nfkb,
@@ -177,9 +289,7 @@ impl CompiledModel {
         }
     }
 
-    /// (y_count, p_count) the model is written for. The validator checks the
-    /// configuration against it, since the compiled models index y and p
-    /// directly.
+    /// (y_count, p_count) of the model, to check the configuration.
     pub fn dims(self) -> (i32, i32) {
         match self {
             Self::Nfkb => (15, 29),
@@ -197,11 +307,9 @@ impl CompiledModel {
     }
 }
 
-/// Builds the model a configuration describes: a compiled model when its
-/// identifier is the only string in `ode_expr.expr`, the generic expression
-/// evaluator otherwise.
+/// Builds the compiled model if `ode_expr` is its name, and the generic one if not.
 pub fn build_model<'e>(cuqdyn_conf: &'e CuqdynConfigRs) -> Result<Box<dyn Model + 'e>, Invalid> {
-    let expr = cuqdyn_conf.ode_expr().expr();
+    let expr = cuqdyn_conf.problem().ode_expr();
     if expr.len() == 1 {
         if let Some(model) = CompiledModel::from_identifier(&expr[0]) {
             return Ok(model.build());

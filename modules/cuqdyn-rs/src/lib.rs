@@ -21,9 +21,7 @@ unsafe fn arg_str<'a>(p: *const c_char, what: &str) -> Result<&'a str, String> {
         .map_err(|_| format!("the {} file name is not valid UTF-8", what))
 }
 
-/// Reads `config` and the optional solver-only `solver_override` (NULL for
-/// none), validates them and returns the context. On any error it prints
-/// `ERROR: <file>: <key path>: <reason>` to stderr and returns NULL.
+/// Reads and checks the configuration. On error it prints it and returns NULL.
 #[allow(clippy::missing_safety_doc)]
 #[no_mangle]
 pub unsafe extern "C" fn build_cuqdyn_context_from_file(
@@ -78,8 +76,7 @@ pub unsafe extern "C" fn get_cuqdyn_conf(context: *const c_void) -> *const Cuqdy
     context.c_config()
 }
 
-/// The optimiser settings for sacess, borrowed from the context until
-/// `destroy_cuqdyn_context`. NULL for a NULL context.
+/// Settings of the optimiser, valid until `destroy_cuqdyn_context`.
 #[allow(clippy::missing_safety_doc)]
 #[no_mangle]
 pub unsafe extern "C" fn get_sacess_conf(context: *const c_void) -> *const SacessConfC {
@@ -92,16 +89,14 @@ pub unsafe extern "C" fn get_sacess_conf(context: *const c_void) -> *const Saces
     context.sacess_conf()
 }
 
-/// Copies the field offsets of `SacessConfC`, in declaration order, into
-/// `offsets` (at most `n` of them) and returns the size of the struct.
+/// Copies at most `n` field offsets of `SacessConfC` and returns its size.
 #[allow(clippy::missing_safety_doc)]
 #[no_mangle]
 pub unsafe extern "C" fn sacess_conf_layout(offsets: *mut usize, n: usize) -> usize {
     copy_layout(sacess_conf::layout(), offsets, n)
 }
 
-/// As `sacess_conf_layout`, for `CuqdynConfigC` with its nested structs
-/// flattened in place.
+/// As `sacess_conf_layout`, for `CuqdynConfigC`.
 #[allow(clippy::missing_safety_doc)]
 #[no_mangle]
 pub unsafe extern "C" fn cuqdyn_conf_layout(offsets: *mut usize, n: usize) -> usize {
@@ -136,10 +131,9 @@ pub unsafe extern "C" fn eval_f_exprs(
 
     let cuqdyn_conf = context.rs_config();
 
-    let y: &[f64] = slice::from_raw_parts(y, *cuqdyn_conf.ode_expr().y_count() as usize);
-    let ydot: &mut [f64] =
-        slice::from_raw_parts_mut(ydot, *cuqdyn_conf.ode_expr().y_count() as usize);
-    let p: &[f64] = slice::from_raw_parts_mut(params, *cuqdyn_conf.ode_expr().p_count() as usize);
+    let y: &[f64] = slice::from_raw_parts(y, cuqdyn_conf.y_count() as usize);
+    let ydot: &mut [f64] = slice::from_raw_parts_mut(ydot, cuqdyn_conf.y_count() as usize);
+    let p: &[f64] = slice::from_raw_parts_mut(params, cuqdyn_conf.p_count() as usize);
 
     context.eval_f_exprs(t, y, ydot, p)
 }

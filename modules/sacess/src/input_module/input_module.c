@@ -1,8 +1,7 @@
 /**
  * @file input_module.c
  * @author David R. Penas
- * @brief Fills experiment_total from the settings cuqdyn has already read and
- * validated (see input/sacess_conf.h).
+ * @brief Fills experiment_total with the settings that cuqdyn has read.
  */
 
 #include <input/input_module.h>
@@ -49,18 +48,17 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
         return fail(exptotal, "no configuration was given");
     }
     if (conf->dim <= 0 || conf->lb == NULL || conf->ub == NULL || conf->n_init_solutions < 1 ||
-        conf->init_solutions == NULL || conf->solver == NULL)
+        conf->init_solutions == NULL || (conf->local_search && conf->solver == NULL))
     {
         return fail(exptotal, "internal error: incomplete problem settings");
     }
 
-    // The method has to be one this build can run. execute_Solver would fall
-    // back to the sequential eSS without a word otherwise.
+    // If not, execute_Solver would run the sequential eSS without saying it.
 #ifdef MPI
     if (conf->method != SACESS_METHOD_SACESS)
     {
         return fail(exptotal,
-                    "opt_solver.method.name: an MPI build runs SaCeSS; pass the example's sacess-mpi.json with -s");
+                    "opt_solver.method.global_search.solver: an MPI build needs \"SaCeSS\" here, and its opt_solver.parallelization block");
     }
     if (!conf->has_parallelization)
     {
@@ -69,7 +67,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
 #else
     if (conf->method != SACESS_METHOD_ESS_SEQ)
     {
-        return fail(exptotal, "opt_solver.method.name: SaCeSS needs an MPI build; this build runs eSS_seq only");
+        return fail(exptotal, "opt_solver.method.global_search.solver: SaCeSS needs an MPI build; this build runs eSS_seq only");
     }
 #endif
 
@@ -92,8 +90,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
         exptotal->execution.nameMatlab = copy_string(slash != NULL ? slash + 1 : "");
     }
 
-    // method. The -1 sentinels leave the Fortran defaults in place
-    // (ssm_default): the merge only copies values >= 0.
+    // method. With -1 the Fortran uses its defaults (ssm_default).
     experiment_method_ScatterSearch *method = calloc(1, sizeof(*method));
     user_options *uoptions = calloc(1, sizeof(*uoptions));
     global_options *goptions = calloc(1, sizeof(*goptions));
@@ -139,7 +136,8 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
     loptions->n2 = conf->n2;
     loptions->balance = conf->balance;
     loptions->evalmax = conf->evalmax;
-    loptions->solver = copy_string(conf->solver);
+    // Never NULL: solversinterface.c compares it whether or not there is a local search.
+    loptions->solver = copy_string(conf->solver != NULL ? conf->solver : "none");
     loptions->finish = conf->finish != NULL ? copy_string(conf->finish) : NULL;
     loptions->bestx = conf->bestx;
     loptions->merit_filter = -1;
@@ -168,8 +166,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
     exptotal->par_st = NULL;
 #endif
 
-    // problem. sacess scales and translates the bounds and the initial points
-    // in place, so it gets its own copies.
+    // problem. A copy, because cuqdyn-c scales it in place.
     test->int_var = 0;
     test->bin_var = 0;
     test->ineq = 0;

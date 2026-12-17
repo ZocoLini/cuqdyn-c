@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cuqdyn-config>
+    <tolerances>
+        <rtol>1e-4</rtol>
+        <atol>1e-16, 1e-16, 1e-16, 1e-16, 1e-16</atol>
+    </tolerances>
+    <ode_expr y_count="5" p_count="5">
+        alpha-pinene
+    </ode_expr>
+    <!-- as CUQDyn/Matlab/Alpha-pinene/CUQDyn1.m: alp = 0.05 -->
+    <alp>0.05</alp>
+</cuqdyn-config>

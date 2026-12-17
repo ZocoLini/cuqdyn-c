@@ -43,9 +43,7 @@ int read_data_file(const char *data_file, CuqdynData *data)
 
     memset(data, 0, sizeof(CuqdynData));
 
-    // The header sizes every allocation below, so it is checked before any of
-    // them. One row is let through: cuqdyn_check_run_config says why that is
-    // not enough, with the configuration in hand.
+    // Checked here, because the sizes below depend on it.
     long rows, cols;
     if (fscanf(f, "%ld", &rows) != 1 || fscanf(f, "%ld", &cols) != 1 || rows < 1 || cols < 2)
     {

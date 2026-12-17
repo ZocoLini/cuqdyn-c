@@ -58,6 +58,14 @@ pub struct FimOptionsC {
     weak_fraction_threshold: f64,
 }
 
+/// How the processes of an MPI run are split; 0 is "auto".
+#[repr(C)]
+#[derive(Debug)]
+pub struct ParallelOptionsC {
+    parallel_fits: i32,
+    sacess_workers: i32,
+}
+
 #[repr(C)]
 #[derive(Debug)]
 pub struct CuqdynConfigC {
@@ -69,17 +77,17 @@ pub struct CuqdynConfigC {
     alp: f64,
     cost: CostOptionsC,
     fim: FimOptionsC,
+    parallel: ParallelOptionsC,
 }
 
-/// Size and field offsets of `CuqdynConfigC` and of its members, in
-/// declaration order, nested structs flattened in place. A C test compares
-/// them with `offsetof` on `CuqdynConf`.
+/// Size and field offsets of `CuqdynConfigC`. A C test compares them with `CuqdynConf`.
 pub fn cuqdyn_conf_layout() -> (usize, Vec<usize>) {
     let t = offset_of!(CuqdynConfigC, tolerances);
     let o = offset_of!(CuqdynConfigC, ode_expr);
     let y = offset_of!(CuqdynConfigC, y0);
     let c = offset_of!(CuqdynConfigC, cost);
     let f = offset_of!(CuqdynConfigC, fim);
+    let p = offset_of!(CuqdynConfigC, parallel);
     let offsets = vec![
         t + offset_of!(TolerancesC, rtol),
         t + offset_of!(TolerancesC, atol_len),
@@ -102,6 +110,8 @@ pub fn cuqdyn_conf_layout() -> (usize, Vec<usize>) {
         f + offset_of!(FimOptionsC, relative_ridge),
         f + offset_of!(FimOptionsC, rank_tol_factor),
         f + offset_of!(FimOptionsC, weak_fraction_threshold),
+        p + offset_of!(ParallelOptionsC, parallel_fits),
+        p + offset_of!(ParallelOptionsC, sacess_workers),
     ];
     (size_of::<CuqdynConfigC>(), offsets)
 }
@@ -154,19 +164,18 @@ impl CuqdynContext {
         unsafe { &*(self.rs_config as *const CuqdynConfigRs) }
     }
 
-    /// Wraps a validated config. The C views point into the boxed config,
-    /// whose heap buffers do not move for the life of the context.
+    /// Wraps a checked config. The C pointers go to it, and it does not move.
     fn build(value: CuqdynConfigRs) -> Result<Self, ConfigError> {
         let tolerances = TolerancesC {
-            rtol: *value.tolerances().rtol(),
-            atol_len: value.tolerances().atol().len() as i32,
-            atol: value.tolerances().atol().as_ptr(),
+            rtol: *value.problem().cvodes_tolerances().rtol(),
+            atol_len: value.problem().cvodes_tolerances().atol().len() as i32,
+            atol: value.problem().cvodes_tolerances().atol().as_ptr(),
         };
 
         // Validation has rejected interior NUL bytes.
         let ode_exprs = value
+            .problem()
             .ode_expr()
-            .expr()
             .iter()
             .map(|a| CString::new(a.as_bytes()).unwrap_or_default())
             .collect::<Vec<CString>>();
@@ -177,12 +186,12 @@ impl CuqdynContext {
             .collect::<Vec<*const c_char>>();
 
         let ode_expr = OdeExprC {
-            y_count: *value.ode_expr().y_count(),
-            p_count: *value.ode_expr().p_count(),
+            y_count: value.y_count(),
+            p_count: value.p_count(),
             exprs: ode_exprs_c.as_ptr(),
         };
 
-        let y0 = match value.y0().as_ref() {
+        let y0 = match value.problem().y0().as_ref() {
             Some(y0) => Y0C {
                 len: y0.len() as i32,
                 array: y0.as_ptr(),
@@ -193,7 +202,7 @@ impl CuqdynContext {
             },
         };
 
-        let cost = value.cost();
+        let cost = value.options().cost();
         let cost = CostOptionsC {
             residual_model: *cost.residual_model(),
             sigma_len: cost.sigma().as_ref().map_or(0, |s| s.len() as i32),
@@ -213,7 +222,7 @@ impl CuqdynContext {
                 .map_or(std::ptr::null(), |w| w.as_ptr()),
         };
 
-        let fim = value.fim();
+        let fim = value.options().fim();
         let fim = FimOptionsC {
             parameterization: *fim.parameterization(),
             relative_ridge: *fim.relative_ridge(),
@@ -221,20 +230,26 @@ impl CuqdynContext {
             weak_fraction_threshold: *fim.weak_fraction_threshold(),
         };
 
+        let par = value.opt_solver().parallelization().as_ref();
+        let parallel = ParallelOptionsC {
+            parallel_fits: par.and_then(|p| *p.parallel_fits()).unwrap_or(0),
+            sacess_workers: par.and_then(|p| *p.sacess_workers()).unwrap_or(0),
+        };
+
         let c_config = CuqdynConfigC {
             tolerances,
             ode_expr,
-            time_scaling: *value.time_scaling(),
+            time_scaling: *value.options().time_scaling(),
             y0,
-            alp: *value.alp(),
+            alp: *value.options().alp(),
             cost,
             fim,
+            parallel,
         };
 
         let (sacess_conf, sacess_storage) = sacess_conf::build(&value);
 
-        // Moving `value` into the box moves the Vec headers but not their heap
-        // buffers, so every pointer taken above stays valid.
+        // The heap buffers do not move, so the pointers are still valid.
         let rs_config_ptr = Box::into_raw(Box::new(value));
         let rs_ref: &'static CuqdynConfigRs = unsafe { &*rs_config_ptr };
 
@@ -264,8 +279,7 @@ impl CuqdynContext {
 
 impl Drop for CuqdynContext {
     fn drop(&mut self) {
-        // The generic model borrows the equations from the config: free it
-        // first.
+        // It borrows the equations from the config, so it goes first.
         self.model = None;
         unsafe {
             drop(Box::from_raw(self.rs_config as *mut CuqdynConfigRs));
@@ -297,8 +311,8 @@ mod tests {
 
             // ODE Expr
 
-            assert_eq!(c_config.ode_expr.y_count, *rs_config.ode_expr().y_count());
-            assert_eq!(c_config.ode_expr.p_count, *rs_config.ode_expr().p_count());
+            assert_eq!(c_config.ode_expr.y_count, rs_config.y_count());
+            assert_eq!(c_config.ode_expr.p_count, rs_config.p_count());
             unsafe {
                 for (i, e) in slice::from_raw_parts(
                     c_config.ode_expr.exprs,
@@ -308,7 +322,7 @@ mod tests {
                 .map(|p| CStr::from_ptr(*p).to_str().unwrap().to_string())
                 .enumerate()
                 {
-                    assert_eq!(e, rs_config.ode_expr().expr()[i])
+                    assert_eq!(e, rs_config.problem().ode_expr()[i])
                 }
             }
 
@@ -316,9 +330,12 @@ mod tests {
 
             assert_eq!(
                 c_config.tolerances.atol_len,
-                rs_config.tolerances().atol().len() as i32
+                rs_config.problem().cvodes_tolerances().atol().len() as i32
             );
-            assert_eq!(c_config.tolerances.rtol, *rs_config.tolerances().rtol());
+            assert_eq!(
+                c_config.tolerances.rtol,
+                *rs_config.problem().cvodes_tolerances().rtol()
+            );
             unsafe {
                 for (i, tol) in slice::from_raw_parts(
                     c_config.tolerances.atol,
@@ -327,14 +344,14 @@ mod tests {
                 .iter()
                 .enumerate()
                 {
-                    assert_eq!(*tol, rs_config.tolerances().atol()[i]);
+                    assert_eq!(*tol, rs_config.problem().cvodes_tolerances().atol()[i]);
                 }
             }
 
             // Y0
 
             if c_config.y0.len == 0 {
-                assert!(rs_config.y0().is_none())
+                assert!(rs_config.problem().y0().is_none())
             } else {
                 unsafe {
                     for (i, y0) in
@@ -342,7 +359,7 @@ mod tests {
                             .iter()
                             .enumerate()
                     {
-                        assert_eq!(*y0, rs_config.y0().as_ref().unwrap()[i]);
+                        assert_eq!(*y0, rs_config.problem().y0().as_ref().unwrap()[i]);
                     }
                 }
             }
@@ -416,7 +433,7 @@ mod tests {
     #[test]
     fn layouts_cover_every_field_in_order() {
         let (size, offsets) = cuqdyn_conf_layout();
-        assert_eq!(offsets.len(), 21);
+        assert_eq!(offsets.len(), 23);
         assert!(offsets.windows(2).all(|w| w[0] < w[1]));
         assert!(*offsets.last().unwrap() < size);
 

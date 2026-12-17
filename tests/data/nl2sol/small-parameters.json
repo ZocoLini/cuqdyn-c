@@ -1,0 +1,44 @@
+{
+  "problem": {
+    "name": "small-parameters",
+    "description": "Two reactions with rates 3e-6 and 1.5e-6, much smaller than their bounds, which start at zero.",
+    "ode_expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1"],
+    "cvodes_tolerances": {
+      "rtol": 1e-6,
+      "atol": [1e-10, 1e-10]
+    },
+    "bounds": {
+      "lb": [0, 0],
+      "ub": [1, 1]
+    },
+    "init_solutions": [
+      [1e-6, 1e-6]
+    ]
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 0,
+      "stopping_criteria": {
+        "maxevaluation": 1000,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "nl2sol.dn2gb",
+        "tol": 2,
+        "evalmax": 200,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    }
+  }
+}

@@ -1,11 +1,16 @@
 #include "handlers/solve.h"
 
 #include <config.h>
+#include <errno.h>
+#include <getopt.h>
+#include <limits.h>
 #include <nvector/nvector_serial.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sunmatrix/sunmatrix_dense.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "cuqdyn.h"
@@ -16,11 +21,16 @@
 #endif
 
 int handle_solve(int argc, char *argv[]);
+bool read_split_option(const char *name, const char *text, int *value);
+bool create_output_dir(const char *path);
+void remove_empty_output_dir(void);
 void print_matrix(SUNMatrix mat, FILE *output_file, char *name);
 void print_transposed_matrix(TransposedStates mat, FILE *output_file, char *name);
 void print_vector(N_Vector vec, FILE *output_file, char *name);
 void print_observed_idx(const CuqdynResult *result, FILE *output_file);
 void print_uq_bands(const UqBands *bands, FILE *output_file, const char *suffix);
+
+static const char *created_output_dir = NULL;
 
 Handler create_solve_handler()
 {
@@ -36,8 +46,20 @@ int handle_solve(int argc, char *argv[])
     char *cuqdyn_config_file = NULL;
     char *sacess_config_file = NULL;
     char *output_dir = NULL;
+    // -1: not given, the file decides
+    int parallel_fits = -1;
+    int sacess_workers = -1;
 
-    while ((opt = getopt(argc, argv, "d:c:s:o:f:")) != -1)
+    // getopt_long_only, so that -pf and -sw are options of two letters.
+    static const struct option long_options[] = {
+            {"parallel-fits", required_argument, NULL, 'p'},
+            {"pf", required_argument, NULL, 'p'},
+            {"sacess-workers", required_argument, NULL, 'w'},
+            {"sw", required_argument, NULL, 'w'},
+            {NULL, 0, NULL, 0},
+    };
+
+    while ((opt = getopt_long_only(argc, argv, "d:c:s:o:f:", long_options, NULL)) != -1)
     {
         switch (opt)
         {
@@ -52,6 +74,14 @@ int handle_solve(int argc, char *argv[])
                 break;
             case 'o':
                 output_dir = optarg;
+                break;
+            case 'p':
+                if (!read_split_option("--parallel-fits", optarg, &parallel_fits))
+                    return 1;
+                break;
+            case 'w':
+                if (!read_split_option("--sacess-workers", optarg, &sacess_workers))
+                    return 1;
                 break;
             default:
                 fprintf(stderr, "ERROR: Wrong arguments, do %s help to see how to use it\n", argv[0]);
@@ -82,6 +112,21 @@ int handle_solve(int argc, char *argv[])
     }
 
 #ifdef MPI
+    // The arguments take priority over the file, each one on its own.
+    CuqdynConf *conf = get_cuqdyn_conf(get_cuqdyn_context());
+    if (parallel_fits != -1)
+        conf->parallel.parallel_fits = parallel_fits;
+    if (sacess_workers != -1)
+        conf->parallel.sacess_workers = sacess_workers;
+#else
+    if (parallel_fits != -1 || sacess_workers != -1)
+    {
+        fprintf(stderr, "ERROR: --parallel-fits and --sacess-workers need the MPI build\n");
+        return 1;
+    }
+#endif
+
+#ifdef MPI
     int err = MPI_Init(&argc, &argv);
 
     if (err != MPI_SUCCESS)
@@ -106,6 +151,20 @@ int handle_solve(int argc, char *argv[])
     int rank = 0;
     int nproc = 1;
 #endif
+
+    // Only rank 0 creates the directory, the rest wait for the result.
+    int output_ready = rank == 0 ? create_output_dir(output_dir) : 0;
+#ifdef MPI
+    MPI_Bcast(&output_ready, 1, MPI_INT, 0, MPI_COMM_WORLD);
+#endif
+
+    if (!output_ready)
+    {
+#ifdef MPI
+        MPI_Finalize();
+#endif
+        return rank == 0 ? 1 : 0;
+    }
 
     CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, output_dir);
 
@@ -176,6 +235,81 @@ int handle_solve(int argc, char *argv[])
 #endif
 
     return 0;
+}
+
+/*
+ * Reads a positive integer, or auto (0).
+ */
+bool read_split_option(const char *name, const char *text, int *value)
+{
+    if (strcmp(text, "auto") == 0)
+    {
+        *value = 0;
+        return true;
+    }
+
+    char *end;
+    const long number = strtol(text, &end, 10);
+    if (end == text || *end != '\0' || number < 1 || number > INT_MAX)
+    {
+        fprintf(stderr, "ERROR: %s must be an integer >= 1 or auto, got %s\n", name, text);
+        return false;
+    }
+
+    *value = (int) number;
+    return true;
+}
+
+/*
+ * Creates the output directory and its parents. It must not exist.
+ */
+bool create_output_dir(const char *path)
+{
+    char *dir = strdup(path);
+    if (dir == NULL)
+    {
+        fprintf(stderr, "ERROR: cannot create the output directory %s: %s\n", path, strerror(errno));
+        return false;
+    }
+
+    size_t len = strlen(dir);
+    while (len > 1 && dir[len - 1] == '/')
+        dir[--len] = '\0';
+
+    // If a parent cannot be created, the last mkdir fails and reports it.
+    for (size_t i = 1; i < len; i++)
+    {
+        if (dir[i] == '/')
+        {
+            dir[i] = '\0';
+            mkdir(dir, 0777);
+            dir[i] = '/';
+        }
+    }
+
+    const bool created = mkdir(dir, 0777) == 0;
+    if (!created && errno == EEXIST)
+        fprintf(stderr, "ERROR: the output directory %s is already used. Choose another one with -o.\n", path);
+    else if (!created)
+        fprintf(stderr, "ERROR: cannot create the output directory %s: %s\n", path, strerror(errno));
+
+    free(dir);
+
+    if (created)
+    {
+        created_output_dir = path;
+        atexit(remove_empty_output_dir);
+    }
+    return created;
+}
+
+/*
+ * Removes the output directory if the run failed before writing anything. Called at exit.
+ */
+void remove_empty_output_dir(void)
+{
+    // rmdir does nothing if there is any file inside.
+    rmdir(created_output_dir);
 }
 
 /*

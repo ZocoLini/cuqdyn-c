@@ -15,14 +15,14 @@
 
 
 
-// Function no que cada nodo manda AO ANILLO a solucion seleccionada 
+// Sends the chosen solution to the two neighbours in the ring 
 void sendbestsolutiondist_( void *exp1_, double *serializedata, int *sizeser, int *init ) {
    experiment_total *exp1;
    exp1 = (experiment_total *) exp1_;
    int i, flag;
    MPI_Status status;
 
-// Comunicar al de atras en el anillo
+// Send it to the previous process
    flag=0;
    if (*init >= 2) {
          MPI_Test( &(exp1[0].execution.sendrequestmaster[0]) , &flag, MPI_STATUS_IGNORE);
@@ -43,7 +43,7 @@ void sendbestsolutiondist_( void *exp1_, double *serializedata, int *sizeser, in
 
    }   
    
-// Comunicar al de delante en el anillo
+// Send it to the next process
    flag=0;
    if (*init >= 2) {
                MPI_Test( &(exp1[0].execution.sendrequestmaster[1]) , &flag, MPI_STATUS_IGNORE);
@@ -66,7 +66,7 @@ void sendbestsolutiondist_( void *exp1_, double *serializedata, int *sizeser, in
 
 }
 
- // Funcion no cada nodo consulta si hai soluci�ns difundidas neste.
+ // Checks if the neighbours have sent solutions, and keeps the best one
 void returnwindowvaluesdist_(void *exp1_, double *serializedata, int *sizeser, int *returnflag, int *idsent ) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;
@@ -84,7 +84,7 @@ void returnwindowvaluesdist_(void *exp1_, double *serializedata, int *sizeser, i
     while (flag != 0) {
        flag = 0;
        id = -1;
-       // comprobar si alguno de los dos (el de atras o el de delante en el anillo) han comunicado
+       // Check if one of the two neighbours has sent something
        MPI_Testany( size, &(exp1[0].execution.receptionrequestmaster[0]) ,&id,&flag,MPI_STATUS_IGNORE);
  
        if (flag == 1) {
@@ -115,19 +115,19 @@ void returnwindowvaluesdist_(void *exp1_, double *serializedata, int *sizeser, i
 }
 
 
-// Iniciamos as variables Request e Buffers necesarios na version distribuida sen maestro do acess
+// Creates the requests and buffers of the version without master
 void asynchinitasynchronousvars_(void *exp1_, int *sizeser ) {
 	 experiment_total *exp1;
 	 exp1 = (experiment_total *) exp1_;
 	 int i;
 
- // Solo se comunica con el anterior y el posterior en el anillo
+ // Each process only talks to the previous and the next one in the ring
 	 exp1[0].execution.receptionbuffermaster = (double **) malloc(2* sizeof (double));
 	 exp1[0].execution.sendbuffermaster = (double **) malloc(2* sizeof (double));
 	 exp1[0].execution.receptionrequestmaster = (MPI_Request *) malloc(2 * sizeof (MPI_Request));
 	 exp1[0].execution.sendrequestmaster = (MPI_Request *) malloc(2 * sizeof (MPI_Request));
  
- // solo hay dos con los que comunicar
+ // One buffer for each neighbour
          exp1[0].execution.receptionbuffermaster[0] = (double *) malloc(*sizeser *sizeof(double));
          exp1[0].execution.receptionbuffermaster[1] = (double *) malloc(*sizeser * sizeof(double));
          exp1[0].execution.sendbuffermaster[0] = (double *) malloc(*sizeser *sizeof(double));
@@ -202,7 +202,7 @@ void checktimemaster_(void *exp1_, double *currenttime, int *flagoutput, int *in
 
 }
 
-// Function de recepcion dos mellores valores por parte do master
+// The master receives the best solution of a slave
 void  receivesolutionsmaster_ (void *exp1_, int *dest, double *serializedata, int *sizeser, int *result)  {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;   
@@ -224,7 +224,7 @@ void  receivesolutionsmaster_ (void *exp1_, int *dest, double *serializedata, in
 
 
 
-// Function no que o master actualiza con un valor os slaves
+// The master sends a solution to all the slaves
 void masterupdatesolutionslaves_( void *exp1_, double *serializedata, int *sizeser, int *sender, int *init) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;   
@@ -238,7 +238,7 @@ void masterupdatesolutionslaves_( void *exp1_, double *serializedata, int *sizes
 }
 
 
-// Funcion no que o esclavo obten o valor que hai no buffer de recepcion se existe
+// The slave takes the last solution received from the master, if there is one
 void returnwindowvalueslave_(void *exp1_, double *serializedata, int *sizeser, int *returnflag) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;   
@@ -260,7 +260,7 @@ void returnwindowvalueslave_(void *exp1_, double *serializedata, int *sizeser, i
 }
 
 
-// funcion no que o esclavo envia a sua mellor solucion o master
+// The slave sends its best solution to the master
 void sendbestsolutionslave_ (void *exp1_, double *serializedata, int *sizeser, int *init) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;   
@@ -281,7 +281,7 @@ void sendbestsolutionslave_ (void *exp1_, double *serializedata, int *sizeser, i
 
 
 
-// Funcion no que os esclavos e o master inicializan os seus buffers e requests de recepcion e envio
+// Creates the buffers and requests of the master and the slaves
 void asynchinitmasterandwindows_(void *exp1_, int *sizeser ) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;       

@@ -6,8 +6,7 @@
 #include "example_files.h"
 #include "run_config.h"
 
-/// Every shipped example must pass the pre-run check in this build, with the -s
-/// file the build needs.
+/// Every example must pass the check of this build.
 static const char *EXAMPLES[] = {
         "alpha-pinene", "alpha-pinene-partobs", "linear-cascade-partobs", "linear-cascade3-partobs",
         "logistic",     "lotka-volterra",       "lotka-volterra-partobs", "nfkb-partobs",
@@ -19,7 +18,7 @@ int main()
     for (size_t i = 0; i < sizeof(EXAMPLES) / sizeof(EXAMPLES[0]); i++)
     {
         const char *model = EXAMPLES[i];
-        CuqDynContext context = init_cuqdyn_context_from_file(example_conf(model), example_solver_override(model));
+        CuqDynContext context = init_cuqdyn_context_from_file(example_conf(model), NULL);
         assert(context != NULL);
 
         CuqdynData data;

@@ -1,3 +1,8 @@
+#include <float.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include "config.h"
 #include "data_reader.h"
 #include "example_files.h"
@@ -23,7 +28,7 @@ int main(int argc, char **argv)
     (void) argv;
 #endif
 
-    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(MODEL), example_solver_override(MODEL));
+    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(MODEL), NULL);
 
     CuqdynData data;
     assert(read_data_file(example_data(MODEL), &data) == 0);
@@ -41,8 +46,61 @@ int main(int argc, char **argv)
 
     output_function *out = obj_func(x, exp_total);
 
-    printf("Value %lf", out->value);
+    printf("Value %lf\n", out->value);
+    assert(isfinite(out->value) && out->value < DBL_MAX);
+    const int size_r = out->size_r;
+    assert(size_r == SM_ROWS_D(yexp) * SM_COLUMNS_D(yexp));
 
+    deallocateoutputfunction_(out, exp_total);
+
+    // A point that cannot be evaluated costs DBL_MAX. With one CVODES step the
+    // integration fails.
+    const char *caller_steps = getenv("CUQDYN_CVODES_MAX_NUM_STEPS");
+    char *saved_steps = caller_steps != NULL ? strdup(caller_steps) : NULL;
+    setenv("CUQDYN_CVODES_MAX_NUM_STEPS", "1", 1);
+    out = obj_func(x, exp_total);
+    if (saved_steps != NULL)
+    {
+        setenv("CUQDYN_CVODES_MAX_NUM_STEPS", saved_steps, 1);
+        free(saved_steps);
+    }
+    else
+    {
+        unsetenv("CUQDYN_CVODES_MAX_NUM_STEPS");
+    }
+    assert(out->value == DBL_MAX && out->J[0] == DBL_MAX);
+    assert(out->size_r == size_r && out->g == NULL);
+    for (int k = 0; k < out->size_r; ++k)
+    {
+        assert(out->R[k] == DBL_MAX);
+    }
+    deallocateoutputfunction_(out, exp_total);
+
+    // Same for a NaN parameter, which CVODES cannot integrate either.
+    double x_nan[5] = {NAN, 1.0, 1.0, 1.0, 1.0};
+    out = obj_func(x_nan, exp_total);
+    assert(out->value == DBL_MAX);
+    for (int k = 0; k < out->size_r; ++k)
+    {
+        assert(out->R[k] == DBL_MAX);
+    }
+    deallocateoutputfunction_(out, exp_total);
+
+    // The same if the cost is not finite, here for an infinite data point.
+    const sunrealtype saved_point = SM_ELEMENT_D(exp_total[0].yexp, 0, 1);
+    SM_ELEMENT_D(exp_total[0].yexp, 0, 1) = INFINITY;
+    out = obj_func(x, exp_total);
+    SM_ELEMENT_D(exp_total[0].yexp, 0, 1) = saved_point;
+    assert(out->value == DBL_MAX);
+    for (int k = 0; k < out->size_r; ++k)
+    {
+        assert(out->R[k] == DBL_MAX);
+    }
+    deallocateoutputfunction_(out, exp_total);
+
+    // And the next good point is evaluated as usual.
+    out = obj_func(x, exp_total);
+    assert(isfinite(out->value) && out->value < DBL_MAX);
     deallocateoutputfunction_(out, exp_total);
     destroyexp(exp_total);
     free(exp_total);

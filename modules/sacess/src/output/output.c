@@ -28,12 +28,6 @@
 #define SACESS_LOGFILE 0
 #endif
 
-void printtranslationmassage() {
-    SACESS_LOG_WARNING("TRANSLATION ENABLED: logarithmic space is enabled and there are negative values in the "
-                       "bounds");
-}
-
-
 /**
  * @brief this procedure initialize the differents output files of the program.
  * @param exp1_ void pointer for the main struct experiment_total.

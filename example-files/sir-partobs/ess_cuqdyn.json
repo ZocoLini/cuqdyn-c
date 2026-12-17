@@ -1,0 +1,51 @@
+{
+  "problem": {
+    "name": "sir-partobs",
+    "description": "SIR epidemic model, partially observed: only the infected (y1) are measured, the susceptible and the recovered stay hidden. The correlations of its FIM and of its LOO ensemble differ a lot (0.21 against 0.45), so here the two covariances give visibly different bands. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
+    "ode_expr": ["0 - p0 * y0 * y1", "p0 * y0 * y1 - p1 * y1", "p1 * y1"],
+    "cvodes_tolerances": {
+      "rtol": 1e-8,
+      "atol": [1e-8, 1e-8, 1e-8]
+    },
+    "bounds": {
+      "lb": [0.0001, 0.01],
+      "ub": [0.0100, 2.00]
+    },
+    "init_solutions": [
+      [0.0010, 0.20]
+    ]
+  },
+  "cuqdyn-c_options": {
+    "alp": 0.05,
+    "cost": {
+      "residual_model": "known_sigma",
+      "sigma": [12.99754447212377]
+    }
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "stopping_criteria": {
+        "maxevaluation": 1000,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "dhc",
+        "tol": 2,
+        "evalmax": 200,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    }
+  }
+}

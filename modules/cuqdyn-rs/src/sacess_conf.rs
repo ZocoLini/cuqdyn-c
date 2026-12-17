@@ -1,8 +1,6 @@
-//! The optimiser settings handed to sacess.
+//! The settings of the optimiser for sacess.
 //!
-//! `SacessConfC` mirrors `modules/sacess/include/input/sacess_conf.h` field
-//! for field; that header is the source of truth. The pointers borrow from
-//! `SacessConfStorage`, which the context keeps alive next to it.
+//! `SacessConfC` has the same fields as `SacessConf` in sacess_conf.h.
 
 use std::{
     ffi::CString,
@@ -11,7 +9,10 @@ use std::{
     ptr,
 };
 
-use crate::config::{CuqdynConfigRs, MethodName, ParallelizationName};
+use crate::config::{
+    CuqdynConfigRs, AUTO_EVALS_THRESHOLD, AUTO_MIGRATION_MAX_TIME, AUTO_MINIMUM_NUM_SEND_SOL,
+    AUTO_MULT_NUM_SEND_SOL, AUTO_RECEPTION_THRESHOLD,
+};
 
 #[repr(C)]
 #[derive(Debug)]
@@ -60,37 +61,35 @@ pub struct SacessConfC {
     pub init_solutions: *const c_double,
 }
 
-/// Owns what `SacessConfC` points into. The heap buffers do not move when
-/// this struct moves, so the pointers stay valid as long as it lives.
+/// Owns the data that `SacessConfC` points to.
 #[derive(Debug)]
 pub struct SacessConfStorage {
-    solver: CString,
+    solver: Option<CString>,
     finish: Option<CString>,
     lb: Vec<f64>,
     ub: Vec<f64>,
     init_solutions: Vec<f64>,
 }
 
-/// Builds the C view of the optimiser settings of a validated config.
-/// Validation has already rejected NUL bytes and checked every length.
+/// What sacess reads as "use the default".
+const SACESS_DEFAULT: c_int = -1;
+
+/// Builds the C view of a checked config.
 pub fn build(conf: &CuqdynConfigRs) -> (SacessConfC, SacessConfStorage) {
+    let problem = conf.problem();
     let os = conf.opt_solver();
     let run = os.run();
     let sc = run.stopping_criteria();
-    let m = os.method();
-    let uo = m.user_options();
-    let go = m.global_options();
-    let lo = m.local_options();
+    let gs = os.method().global_search();
+    let lo = os.method().local_options().as_ref();
+    let c_string = |s: &String| CString::new(s.as_bytes()).unwrap_or_default();
 
     let storage = SacessConfStorage {
-        solver: CString::new(lo.solver().as_bytes()).unwrap_or_default(),
-        finish: lo
-            .finish()
-            .as_ref()
-            .map(|f| CString::new(f.as_bytes()).unwrap_or_default()),
-        lb: conf.bounds().lb().clone(),
-        ub: conf.bounds().ub().clone(),
-        init_solutions: os.init_solutions().iter().flatten().copied().collect(),
+        solver: lo.map(|lo| c_string(lo.solver())),
+        finish: lo.and_then(|lo| lo.finish().as_ref()).map(c_string),
+        lb: problem.bounds().lb().clone(),
+        ub: problem.bounds().ub().clone(),
+        init_solutions: problem.init_solutions().iter().flatten().copied().collect(),
     };
 
     let par = os.parallelization().as_ref();
@@ -99,54 +98,56 @@ pub fn build(conf: &CuqdynConfigRs) -> (SacessConfC, SacessConfStorage) {
         log_scale: *run.log_scale(),
         output: *run.output(),
         verbose: *run.verbose(),
-        local_search: *run.local_search(),
+        local_search: c_int::from(lo.is_some()),
         maxevaluation: *sc.maxevaluation(),
         maxtime: *sc.maxtime(),
         vtr: *sc.vtr(),
 
-        method: match m.name() {
-            MethodName::EssSeq => 0,
-            MethodName::SaCess => 1,
-        },
-        prob_bound: *uo.prob_bound(),
-        nstuck_solution: *uo.nstuck_solution(),
-        dim_ref: *go.dim_ref(),
-        ndiverse: *go.ndiverse(),
-        combination: *go.combination(),
-        n_stuck: *go.n_stuck(),
-        solver: storage.solver.as_ptr(),
+        method: *gs.solver() as c_int,
+        prob_bound: gs.prob_bound().unwrap_or(f64::from(SACESS_DEFAULT)),
+        nstuck_solution: gs.nstuck_solution().unwrap_or(SACESS_DEFAULT),
+        dim_ref: gs.dim_pop().unwrap_or(SACESS_DEFAULT),
+        ndiverse: gs.ndiverse().unwrap_or(SACESS_DEFAULT),
+        combination: gs.combination().unwrap_or(SACESS_DEFAULT),
+        n_stuck: gs.n_stuck().unwrap_or(SACESS_DEFAULT),
+        solver: storage.solver.as_ref().map_or(ptr::null(), |s| s.as_ptr()),
         finish: storage.finish.as_ref().map_or(ptr::null(), |f| f.as_ptr()),
-        evalmax: *lo.evalmax(),
-        tol: *lo.tol(),
-        iterprint: *lo.iterprint(),
-        n1: *lo.n1(),
-        n2: *lo.n2(),
-        balance: *lo.balance(),
-        bestx: *lo.bestx(),
+        evalmax: lo.map_or(c_long::from(SACESS_DEFAULT), |lo| *lo.evalmax()),
+        tol: lo.map_or(SACESS_DEFAULT, |lo| *lo.tol()),
+        iterprint: lo.map_or(SACESS_DEFAULT, |lo| *lo.iterprint()),
+        n1: lo.map_or(SACESS_DEFAULT, |lo| *lo.n1()),
+        n2: lo.map_or(SACESS_DEFAULT, |lo| *lo.n2()),
+        balance: lo.map_or(f64::from(SACESS_DEFAULT), |lo| *lo.balance()),
+        bestx: lo.map_or(SACESS_DEFAULT, |lo| *lo.bestx()),
 
         has_parallelization: c_int::from(par.is_some()),
-        par_type: par.map_or(0, |p| match p.name() {
-            ParallelizationName::Cooperative => 0,
-            ParallelizationName::Island => 1,
+        par_type: par.map_or(0, |p| *p.name() as c_int),
+        reception_threshold: par.map_or(0, |p| {
+            p.reception_threshold().unwrap_or(AUTO_RECEPTION_THRESHOLD)
         }),
-        reception_threshold: par.map_or(0, |p| *p.reception_threshold()),
-        evals_threshold: par.map_or(0, |p| *p.evals_threshold()),
-        mult_num_send_sol: par.map_or(0, |p| *p.mult_num_send_sol()),
-        minimum_num_send_sol: par.map_or(0, |p| *p.minimum_num_send_sol()),
-        migration_max_time: par.map_or(0.0, |p| *p.migration_max_time()),
+        evals_threshold: par.map_or(0, |p| p.evals_threshold().unwrap_or(AUTO_EVALS_THRESHOLD)),
+        mult_num_send_sol: par.map_or(0, |p| {
+            p.mult_num_send_sol().unwrap_or(AUTO_MULT_NUM_SEND_SOL)
+        }),
+        minimum_num_send_sol: par.map_or(0, |p| {
+            p.minimum_num_send_sol()
+                .unwrap_or(AUTO_MINIMUM_NUM_SEND_SOL)
+        }),
+        migration_max_time: par.map_or(0.0, |p| {
+            p.migration_max_time().unwrap_or(AUTO_MIGRATION_MAX_TIME)
+        }),
 
-        dim: *conf.ode_expr().p_count(),
+        dim: conf.p_count(),
         lb: storage.lb.as_ptr(),
         ub: storage.ub.as_ptr(),
-        n_init_solutions: os.init_solutions().len() as c_int,
+        n_init_solutions: problem.init_solutions().len() as c_int,
         init_solutions: storage.init_solutions.as_ptr(),
     };
 
     (c, storage)
 }
 
-/// Offsets of every field of `SacessConfC`, in declaration order, so a C
-/// test can compare them with `offsetof` on `SacessConf`.
+/// Field offsets of `SacessConfC`. A C test compares them with `SacessConf`.
 pub fn layout() -> (usize, Vec<usize>) {
     let offsets = vec![
         offset_of!(SacessConfC, log_scale),

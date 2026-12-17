@@ -1,0 +1,60 @@
+{
+  "problem": {
+    "name": "linear-cascade3-partobs",
+    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+    "ode_expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1", "p1 * y1 - p2 * y2"],
+    "cvodes_tolerances": {
+      "rtol": 1e-7,
+      "atol": [1e-9, 1e-9, 1e-9]
+    },
+    "bounds": {
+      "lb": [0.0675, 0.024, 0.00825],
+      "ub": [1.8000, 0.640, 0.22000]
+    },
+    "init_solutions": [
+      [0.3150, 0.200, 0.07700]
+    ],
+    "y0": [10, 0, 0]
+  },
+  "cuqdyn-c_options": {
+    "alp": 0.025,
+    "cost": {
+      "residual_model": "known_sigma",
+      "sigma": [0.286526506526479]
+    }
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "stopping_criteria": {
+        "maxevaluation": 10500,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "SaCeSS",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "dhc",
+        "tol": 2,
+        "evalmax": 300,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    },
+    "parallelization": {
+      "name": "cooperative",
+      "reception_threshold": "auto",
+      "evals_threshold": "auto",
+      "mult_num_sendSol": "auto",
+      "minimum_num_sendSol": "auto",
+      "migration_max_time": "auto"
+    }
+  }
+}

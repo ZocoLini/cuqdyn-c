@@ -1,0 +1,50 @@
+{
+  "problem": {
+    "name": "logistic",
+    "description": "Logistic growth, as CUQDyn/Matlab/Logistic/CUQDyn1.m (alp 0.05, 3000 evaluations). evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
+    "ode_expr": ["p0 * y0 * (1 - y0 / p1)"],
+    "cvodes_tolerances": {
+      "rtol": 1e-8,
+      "atol": [1e-8]
+    },
+    "bounds": {
+      "lb": [0, 0],
+      "ub": [1, 200]
+    },
+    "init_solutions": [
+      [0.5, 150]
+    ]
+  },
+  "cuqdyn-c_options": {
+    "alp": 0.05,
+    "cost": {
+      "residual_model": "none"
+    }
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "stopping_criteria": {
+        "maxevaluation": 3000,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "dhc",
+        "tol": 2,
+        "evalmax": 200,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    }
+  }
+}

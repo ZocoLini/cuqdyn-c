@@ -2,14 +2,8 @@
 #define SACESS_CONF_H
 
 /*
- * The optimiser settings, as read and validated by cuqdyn from its JSON
- * configuration. cuqdyn-rs mirrors this struct field for field as
- * SacessConfC (modules/cuqdyn-rs/src/sacess_conf.rs); this header is the
- * source of truth for the layout, and a change here needs the same change
- * there.
- *
- * Every pointer is borrowed from the cuqdyn context and stays valid until
- * destroy_cuqdyn_context. A value of -1 means "use the sacess default".
+ * Settings of the optimiser, read from the JSON file. SacessConfC in cuqdyn-rs
+ * has the same fields: change both together. -1 is the sacess default.
  */
 
 #define SACESS_METHOD_ESS_SEQ 0
@@ -24,7 +18,7 @@ typedef struct SacessConf
     int log_scale;
     int output;
     int verbose;
-    int local_search;
+    int local_search; /* 0: no local solver, and solver is NULL */
     double maxevaluation;
     double maxtime; /* seconds, or -1 */
     double vtr;
@@ -37,7 +31,7 @@ typedef struct SacessConf
     int ndiverse;
     int combination;
     int n_stuck;
-    const char *solver;
+    const char *solver; /* NULL without local search */
     const char *finish; /* NULL when absent */
     long evalmax;
     int tol;

@@ -9,7 +9,7 @@ CONTAINS
 
     FUNCTION sscattersearch(exp1, fitnessfunction, results1, maxfunevals, ftarget) RESULT (outresult)
     
-        ! Declaración de variables
+        ! Variables
         USE common_functions
         USE qsort_module   
         IMPLICIT NONE
@@ -111,16 +111,10 @@ CONTAINS
         ! CHECK OUTPUT OBJECTIVE FUNCTION
         CALL check_output_obj_funct(problem1, opts1,common_vars%status, nconst)
 
-        ! PASAMOS A LOGARITMO
+        ! Bounds used to generate the random solutions
         ALLOCATE(xl_log(size(problem1%XL)))
         ALLOCATE(xu_log(size(problem1%XU)))
-        xl_log = problem1%XL
-        xu_log = problem1%XU
-             
-        if (ALLOCATED(opts1%useroptions%log_var)) then    
-            CALL converttolog2(xl_log, common_vars%nvar,opts1%useroptions%log_var)
-            CALL converttolog2(xu_log, common_vars%nvar,opts1%useroptions%log_var)
-        end if
+        CALL randombounds(exp1, xl_log, xu_log)
 
         
         CALL build_aux_local_search(problem1,local_solver_var, opts1, exp1)
@@ -139,7 +133,7 @@ CONTAINS
         MaxSubSet = (opts1%globaloptions%dim_refset**2 - opts1%globaloptions%dim_refset)/2
         MaxSubSet2 = 2 * MaxSubSet
 
-        ! Creas inicialmente o conxunto soluciónW
+        ! Create the initial solutions
         CALL create_init_solutions(exp1,opts1,solutions,common_vars%nvar,xl_log,xu_log);
 
         
@@ -147,14 +141,14 @@ CONTAINS
             CALL ssm_round_int(solutions, problem1%int_var + problem1%bin_var, problem1%XL, problem1%XU)
         end if
 
-        ! avaliamos o conxunto solución e creamos a estructura solutionset
+        ! Evaluate the initial solutions
         CALL evaluate_solutions_set(exp1,fitnessfunction,solutionset,problem1,opts1, solutions, common_vars%nvar,&
         nfuneval, nconst, xl_log, xu_log)
         
         
         
         
-        ! Creamos o conxunto Refset
+        ! Create the Refset
         CALL create_refset ( exp1, solutionset, refset, common_vars%nvar, opts1, nconst, opts1%globaloptions%dim_refset )
 
 
@@ -175,7 +169,7 @@ CONTAINS
         end if
         
 
-        ! Creatos la estructura results y la inicializamos con los primeros valores
+        ! Create the results with the first values
         CALL create_results(results, opts1, xbest, fbest, nfuneval, cputime1, common_vars%nvar)
 
         ! Sort the Refset

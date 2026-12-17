@@ -1,0 +1,58 @@
+{
+  "problem": {
+    "name": "alpha-pinene-partobs",
+    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+    "ode_expr": ["alpha-pinene"],
+    "cvodes_tolerances": {
+      "rtol": 1e-6,
+      "atol": [1e-8, 1e-8, 1e-8, 1e-8, 1e-8]
+    },
+    "bounds": {
+      "lb": [2.965e-06, 1.48e-06, 1.025e-06, 1.375e-05, 2.0e-06],
+      "ub": [2.965e-04, 1.48e-04, 1.025e-04, 1.375e-03, 2.0e-04]
+    },
+    "init_solutions": [
+      [4.744e-05, 2.368e-05, 1.64e-05, 2.2e-04, 3.2e-05]
+    ]
+  },
+  "cuqdyn-c_options": {
+    "alp": 0.05,
+    "cost": {
+      "residual_model": "none"
+    }
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "stopping_criteria": {
+        "maxevaluation": 50000,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "SaCeSS",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "dhc",
+        "tol": 2,
+        "evalmax": 500,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    },
+    "parallelization": {
+      "name": "cooperative",
+      "reception_threshold": "auto",
+      "evals_threshold": "auto",
+      "mult_num_sendSol": "auto",
+      "minimum_num_sendSol": "auto",
+      "migration_max_time": "auto"
+    }
+  }
+}

@@ -10,6 +10,7 @@
 #include <output/sacess_log.h>
 #include <method_module/evaluationinterface.h>
 #include <method_module/structure_paralleltestbed.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -19,6 +20,58 @@
 #include <omp.h>
 #endif
 
+
+#ifdef MPI
+// The communicators of the finished runs, oldest first.
+static MPI_Comm *finished_comms = NULL;
+static int n_finished_comms = 0;
+
+// MPI_Finalize calls it through the attribute keep_comm_until_finalize sets.
+static int free_finished_comms(MPI_Comm comm, int keyval, void *attribute, void *extra_state)
+{
+    (void) comm;
+    (void) keyval;
+    (void) attribute;
+    (void) extra_state;
+
+    // MPI_Comm_free is collective: every rank follows the same order.
+    for (int i = 0; i < n_finished_comms; ++i)
+    {
+        MPI_Comm_free(&finished_comms[i]);
+    }
+
+    free(finished_comms);
+    finished_comms = NULL;
+    n_finished_comms = 0;
+
+    return MPI_SUCCESS;
+}
+
+// Keeps the communicator of a finished run until MPI_Finalize. If it was freed
+// now, its late stop messages could reach the next run and stop it.
+static void keep_comm_until_finalize(const MPI_Comm comm)
+{
+    if (n_finished_comms == 0)
+    {
+        // MPI_Finalize deletes these attributes first, when MPI still works.
+        int keyval;
+
+        MPI_Comm_create_keyval(MPI_COMM_NULL_COPY_FN, free_finished_comms, &keyval, NULL);
+        MPI_Comm_set_attr(MPI_COMM_SELF, keyval, NULL);
+        MPI_Comm_free_keyval(&keyval);
+    }
+
+    MPI_Comm *grown = realloc(finished_comms, (n_finished_comms + 1) * sizeof(MPI_Comm));
+    if (grown == NULL)
+    {
+        perror("sacess: keeping the communicator of a run");
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+
+    finished_comms = grown;
+    finished_comms[n_finished_comms++] = comm;
+}
+#endif
 
 // execute solver
 int execute_Solver(experiment_total *exp1, result_solver *result, void *(*function)(double *, void *) )
@@ -47,24 +100,20 @@ int execute_Solver(experiment_total *exp1, result_solver *result, void *(*functi
     //     error = execute_serial_solver(exp1, result, maxfunevals, exp1->test.VTR, function);
     // }
 
-    // In an MPI build sacess runs over the group of ranks the caller hands each
-    // run, see execution.comm. The parallel methods need more than two of them:
-    // with two, one would be the master and the other its only slave. Below
-    // that the first rank runs the sequential eSS alone and hands its result to
-    // the others. The config itself cannot ask for it, see load_configuration.
+    // With enough processes it runs SaCeSS. If not, the first rank runs the sequential
+    // eSS and sends its result to the others.
 #ifdef MPI
-    if (exp1->execution.NPROC > 2 && exp1->methodScatterSearch != NULL)
+    if (exp1->execution.NPROC > SACESS_MIN_WORKERS && exp1->methodScatterSearch != NULL)
     {
-        // Each run gets its own copy of the group. The ranks keep sending stop
-        // messages after the others have stopped listening, and on the shared
-        // group the next run would take them as its own and stop at once.
+        // Every run has its own communicator, so its late stop messages do not reach
+        // the next one.
         const MPI_Comm group = exp1->execution.comm;
 
         MPI_Comm_dup(group, &exp1->execution.comm);
 
         error = execute_parallel_solver(exp1, result, maxfunevals, exp1->test.VTR, function);
 
-        MPI_Comm_free(&exp1->execution.comm);
+        keep_comm_until_finalize(exp1->execution.comm);
         exp1->execution.comm = group;
         exp1->execution.topology.comunicator = group;
     }

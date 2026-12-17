@@ -97,10 +97,10 @@ CONTAINS
   
        if ( opts1%localoptions%solver(1:12) .EQ. 'nl2sol.dn2gb' ) then          
             iter = 100
-            CALL callnl2sol(exp1,fitnessfunction,x0,neval,local_solver_vars%evals_per_iter,iter, NPROC, 0)
+            CALL callnl2sol(exp1,fitnessfunction,x0,neval,local_solver_vars%evals_per_iter,iter, NPROC, 1)
        else if ( opts1%localoptions%solver(1:12) .EQ. 'nl2sol.dn2fb' ) then
             iter = 100
-            CALL callnl2sol(exp1,fitnessfunction,x0,neval,local_solver_vars%evals_per_iter,iter, NPROC, 1)
+            CALL callnl2sol(exp1,fitnessfunction,x0,neval,local_solver_vars%evals_per_iter,iter, NPROC, 0)
        else if ( opts1%localoptions%solver(1:3) .EQ. 'dhc' ) then
            CALL call_dhc( problem1,exp1,opts1,fitnessfunction, x0, fval, neval, local_solver_vars )
        
@@ -126,9 +126,7 @@ CONTAINS
           do j=1,DIMEN(2)
             old = oldmt(:,j)
             do z=1,DIMEN(1)
-                if ( old(z) .eq. LB(z) ) then 
-                    new(z) = 0d0
-                else if  ( (abs(LB(z)) + abs(UB(z))) .eq. 0 ) then
+                if ( (abs(LB(z)) + abs(UB(z))) .eq. 0 ) then
                     new(z) = 0d0
                 else if  ( LB(z) .eq. UB(z) ) then
                     new(z) = 0d0
