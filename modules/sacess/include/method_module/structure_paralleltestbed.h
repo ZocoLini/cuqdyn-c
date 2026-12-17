@@ -241,19 +241,13 @@ extern "C" {
         MPI_Request *receptionrequestmaster; // recv in master
         MPI_Request *sendrequestmaster; // send to slave
         MPI_Request *receptionrequestslave;
-        MPI_Request *sendrequestslave;
-        MPI_Request *adaptation_master_send;
-        MPI_Request *adaptation_slave_send;
         MPI_Request *adaptation_master_recv;
         MPI_Request *adaptation_slave_recv;
         int *adaptation_master_buffer_recv;
-        double **adaptation_master_buffer_send;
-        int *adaptation_slave_buffer_send;
         double *adaptation_slave_buffer_recv;
         double **receptionbuffermaster;
         double *receptionbufferslave;
         double **sendbuffermaster;
-        double *sendbufferslave;
         int *resetbuffer;
         long *masterlistrecp;
         double mastertime;

@@ -11,7 +11,99 @@
 #include <method_module/structure_paralleltestbed.h>
 #include <method_module/parallel_functions.h>
 #include <mpi.h>
+#include <method_module/eSS/parallel_functions_cooperative_eSS.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+// A message some rank may not have received yet, with its own copy of the data.
+typedef struct sent_message {
+    MPI_Request request;
+    struct sent_message *next;
+    double data[];
+} sent_message;
+
+static sent_message *sent_messages = NULL;
+
+static void *allocmessage(size_t size) {
+    void *message = malloc(size);
+    if (message == NULL) {
+        perror("sacess: message between ranks");
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    return message;
+}
+
+// Frees the messages that have already been received. Returns whether any is left.
+static int releasereceivedmessages(void) {
+    sent_message **link = &sent_messages;
+
+    while (*link != NULL) {
+        sent_message *message = *link;
+        int received;
+
+        MPI_Test(&message->request, &received, MPI_STATUS_IGNORE);
+        if (received) {
+            *link = message->next;
+            free(message);
+        } else {
+            link = &message->next;
+        }
+    }
+
+    return sent_messages != NULL;
+}
+
+// Sends a message without waiting for it. The send is synchronous, so it only completes once the
+// other rank has received the message: finishcooperativemessages relies on that.
+static void sendmessage(experiment_total *exp1, const void *data, int count, MPI_Datatype type, int dest, int tag) {
+    int size;
+
+    releasereceivedmessages();
+
+    MPI_Type_size(type, &size);
+    sent_message *message = (sent_message *) allocmessage(sizeof(sent_message) + (size_t) count * size);
+    memcpy(message->data, data, (size_t) count * size);
+    message->next = sent_messages;
+    sent_messages = message;
+
+    MPI_Issend(message->data, count, type, dest, tag, exp1[0].execution.comm, &message->request);
+}
+
+// Every rank calls it at the end of a run. Receives and discards the messages nobody read, until
+// those of all the ranks have been received, so that none of them can reach the next run.
+void finishcooperativemessages(void *exp1_) {
+    experiment_total *exp1 = (experiment_total *) exp1_;
+    const MPI_Comm comm = exp1[0].execution.comm;
+    MPI_Request barrier = MPI_REQUEST_NULL;
+    int in_barrier = 0;
+    int finished = 0;
+
+    while (!finished) {
+        MPI_Message message;
+        MPI_Status status;
+        int found;
+
+        MPI_Improbe(MPI_ANY_SOURCE, MPI_ANY_TAG, comm, &found, &message, &status);
+        if (found) {
+            int size;
+
+            // MPI_PACKED matches a message of any type.
+            MPI_Get_count(&status, MPI_PACKED, &size);
+            void *data = allocmessage(size > 0 ? size : 1);
+            MPI_Mrecv(data, size, MPI_PACKED, &message, MPI_STATUS_IGNORE);
+            free(data);
+        }
+
+        // The barrier completes once every rank has got here, with all its messages received.
+        if (in_barrier) {
+            MPI_Test(&barrier, &finished, MPI_STATUS_IGNORE);
+        } else if (!releasereceivedmessages()) {
+            MPI_Ibarrier(comm, &barrier);
+            in_barrier = 1;
+        }
+    }
+}
 
 
 
@@ -228,12 +320,10 @@ void  receivesolutionsmaster_ (void *exp1_, int *dest, double *serializedata, in
 void masterupdatesolutionslaves_( void *exp1_, double *serializedata, int *sizeser, int *sender, int *init) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;   
-    int i, flag;
-    MPI_Status status; 
+    int i;
     
     for (i = 0; i < (exp1[0].execution.NPROC-1); i++) {
-	       memmove(exp1[0].execution.sendbuffermaster[i], serializedata, *sizeser*sizeof(double));
-	       MPI_Isend(exp1[0].execution.sendbuffermaster[i], *sizeser, MPI_DOUBLE,i+1, 150, exp1[0].execution.comm,&exp1[0].execution.sendrequestmaster[i]);
+        sendmessage(exp1, serializedata, *sizeser, MPI_DOUBLE, i+1, 150);
     }
 }
 
@@ -264,18 +354,9 @@ void returnwindowvalueslave_(void *exp1_, double *serializedata, int *sizeser, i
 void sendbestsolutionslave_ (void *exp1_, double *serializedata, int *sizeser, int *init) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;   
-    MPI_Status status;
-    
-    if (*init == 0) {
-        *init = 1;
-    } 
-    else {
-        MPI_Wait(exp1[0].execution.sendrequestslave, &status);
-    }
-    
-    memmove ( exp1[0].execution.sendbufferslave , serializedata, *sizeser * sizeof(double) );    
-    MPI_Isend( exp1[0].execution.sendbufferslave , *sizeser, MPI_DOUBLE, 0, 150,
-                exp1[0].execution.comm, exp1[0].execution.sendrequestslave);  
+
+    *init = 1;
+    sendmessage(exp1, serializedata, *sizeser, MPI_DOUBLE, 0, 150);
 
 }
 
@@ -287,23 +368,15 @@ void asynchinitmasterandwindows_(void *exp1_, int *sizeser ) {
     exp1 = (experiment_total *) exp1_;       
     int i;
 
-     exp1[0].execution.sendrequestslave = (MPI_Request *) malloc(sizeof(MPI_Request));
-     exp1[0].execution.sendbufferslave = (double  *) malloc((*sizeser)*  sizeof(double) );
-
      exp1[0].execution.receptionrequestslave= (MPI_Request *) malloc(sizeof(MPI_Request));
      exp1[0].execution.receptionbufferslave = (double  *) malloc((*sizeser)*  sizeof(double) );
      
      exp1[0].execution.adaptation_slave_recv = (MPI_Request  *) malloc( sizeof(MPI_Request) );
      exp1[0].execution.adaptation_slave_buffer_recv = (double  *) malloc( 4 * sizeof(double) );
      
-     exp1[0].execution.adaptation_slave_send = (MPI_Request  *) malloc( sizeof(MPI_Request) );
-     exp1[0].execution.adaptation_slave_buffer_send = (int  *) malloc(  sizeof(int) );
-
      // Null until posted, so the teardown can tell which requests are still live.
-     *exp1[0].execution.sendrequestslave = MPI_REQUEST_NULL;
      *exp1[0].execution.receptionrequestslave = MPI_REQUEST_NULL;
      *exp1[0].execution.adaptation_slave_recv = MPI_REQUEST_NULL;
-     *exp1[0].execution.adaptation_slave_send = MPI_REQUEST_NULL;
 
      for (i=0;i<(*sizeser);i++) {
         exp1[0].execution.receptionbufferslave[i] = DBL_MAX;
@@ -312,25 +385,15 @@ void asynchinitmasterandwindows_(void *exp1_, int *sizeser ) {
 // MASTER
      if (exp1[0].execution.idp == 0) {
      	 exp1[0].execution.receptionbuffermaster = (double **) malloc((exp1[0].execution.NPROC-1)* sizeof (double));
-     	 exp1[0].execution.sendbuffermaster = (double **) malloc((exp1[0].execution.NPROC-1)* sizeof (double));
          
          exp1[0].execution.adaptation_master_buffer_recv = (int *) malloc( (exp1[0].execution.NPROC-1) * sizeof(int) );
-         exp1[0].execution.adaptation_master_buffer_send = (double **) malloc( (exp1[0].execution.NPROC-1) * sizeof(double) );
                   
      	 exp1[0].execution.receptionrequestmaster = (MPI_Request *) malloc((exp1[0].execution.NPROC-1) * sizeof (MPI_Request));
-         exp1[0].execution.sendrequestmaster      = (MPI_Request *) malloc((exp1[0].execution.NPROC-1) * sizeof (MPI_Request)); 
 
          exp1[0].execution.adaptation_master_recv = (MPI_Request *) malloc((exp1[0].execution.NPROC-1) * sizeof (MPI_Request)); 
-         exp1[0].execution.adaptation_master_send = (MPI_Request *) malloc((exp1[0].execution.NPROC-1) * sizeof (MPI_Request)); 
          
          for (i = 0; i < (exp1[0].execution.NPROC-1); i++) {
 	      exp1[0].execution.receptionbuffermaster[i] = (double *) malloc((*sizeser)* sizeof (double));
-              exp1[0].execution.adaptation_master_buffer_send[i] = (double *) malloc( 4 * sizeof (double));
-              
-	      exp1[0].execution.sendbuffermaster[i] = (double *) malloc((*sizeser)* sizeof (double));
-              exp1[0].execution.sendrequestmaster[i] = MPI_REQUEST_NULL;
-              exp1[0].execution.adaptation_master_send[i] = MPI_REQUEST_NULL;
-
               MPI_Irecv(exp1[0].execution.receptionbuffermaster[i], *sizeser, MPI_DOUBLE,i+1, 150,
                  exp1[0].execution.comm, &exp1[0].execution.receptionrequestmaster[i]);
               
@@ -377,29 +440,23 @@ void adaptationcheck_(void *exp1_, int *resultflag_adapt, int *idslave_to_adapt)
 
 void adaptationsendmaster_(void *exp1_, int *idsend, int *size_dim, int *ncounter, double *balance, int *accept) {
     experiment_total *exp1;    
-    double *buffersend;
+    double buffersend[4];
     exp1 = (experiment_total *) exp1_;  
-    
-    buffersend = exp1[0].execution.adaptation_master_buffer_send[*idsend-1];
 
     buffersend[0] = (double) *size_dim;
     buffersend[1] = (double) *ncounter;
     buffersend[2] = *balance;
     buffersend[3] = *accept;
     
-    MPI_Isend(buffersend, 4, MPI_DOUBLE, *idsend, 155, 
-            exp1[0].execution.comm, &exp1[0].execution.adaptation_master_send[*idsend-1] );
+    sendmessage(exp1, buffersend, 4, MPI_DOUBLE, *idsend, 155);
 }
 
 
 void sendslaveadaptsignal_(void *exp1_, int *code) {
     experiment_total *exp1;    
     exp1 = (experiment_total *) exp1_;  
-    int adaptation_slave_buffer_send;
-    
-    adaptation_slave_buffer_send = *code; 
-    MPI_Isend(&adaptation_slave_buffer_send, 1, MPI_INT, 0, 155, 
-            exp1[0].execution.comm, exp1[0].execution.adaptation_slave_send );    
+
+    sendmessage(exp1, code, 1, MPI_INT, 0, 155);
 }
 
 
@@ -440,12 +497,6 @@ static void cancelpendingreceive(MPI_Request *request) {
     }
 }
 
-static void releasependingsend(MPI_Request *request) {
-    if (*request != MPI_REQUEST_NULL) {
-        MPI_Request_free(request);
-    }
-}
-
 void destroyasynchinitmasterandwindows_(void *exp1_) {
     experiment_total *exp1;
     exp1 = (experiment_total *) exp1_;        
@@ -453,63 +504,40 @@ void destroyasynchinitmasterandwindows_(void *exp1_) {
 
     // The receives posted on these buffers are still pending when the run ends. Freeing the buffers
     // under them let a late message be written into freed memory, so they are cancelled first.
-    // The sends are released instead of waited on: the peer has cancelled its receive, so a send
-    // that was not delivered eagerly would never complete.
+    // finishcooperativemessages takes care of the messages that arrive from here on.
     cancelpendingreceive(exp1[0].execution.receptionrequestslave);
     cancelpendingreceive(exp1[0].execution.adaptation_slave_recv);
-    releasependingsend(exp1[0].execution.sendrequestslave);
-    releasependingsend(exp1[0].execution.adaptation_slave_send);
 
     if (exp1[0].execution.idp == 0) {
         for (i = 0; i < (exp1[0].execution.NPROC-1); i++) {
             cancelpendingreceive(&exp1[0].execution.receptionrequestmaster[i]);
             cancelpendingreceive(&exp1[0].execution.adaptation_master_recv[i]);
-            releasependingsend(&exp1[0].execution.sendrequestmaster[i]);
-            releasependingsend(&exp1[0].execution.adaptation_master_send[i]);
         }
     }
 
     // MASTER
-    free(exp1[0].execution.sendbufferslave);
-    exp1[0].execution.sendbufferslave=NULL;
     free(exp1[0].execution.receptionbufferslave);
     exp1[0].execution.receptionbufferslave=NULL;   
     
     if (exp1[0].execution.idp == 0) {
         for (i = 0; i < (exp1[0].execution.NPROC-1); i++) {
             free(exp1[0].execution.receptionbuffermaster[i] );
-            free(exp1[0].execution.sendbuffermaster[i] );
-            free(exp1[0].execution.adaptation_master_buffer_send[i] );
         }
         free(exp1[0].execution.receptionbuffermaster );
         exp1[0].execution.receptionbuffermaster = NULL;
-        free(exp1[0].execution.sendbuffermaster );
-        exp1[0].execution.sendbuffermaster = NULL;
         free(exp1[0].execution.adaptation_master_buffer_recv );
         exp1[0].execution.adaptation_master_buffer_recv = NULL;
-        free(exp1[0].execution.adaptation_master_buffer_send );
-        exp1[0].execution.adaptation_master_buffer_send = NULL;
         free(exp1[0].execution.receptionrequestmaster );
         exp1[0].execution.receptionrequestmaster = NULL;
-        free(exp1[0].execution.sendrequestmaster );
-        exp1[0].execution.sendrequestmaster = NULL;
-        free(exp1[0].execution.adaptation_master_send );
-        exp1[0].execution.adaptation_master_send = NULL;
         free(exp1[0].execution.adaptation_master_recv );
         exp1[0].execution.adaptation_master_recv = NULL;
     }
     free( exp1[0].execution.adaptation_slave_buffer_recv );
     exp1[0].execution.adaptation_slave_buffer_recv = NULL;
-    free( exp1[0].execution.adaptation_slave_buffer_send );
-    exp1[0].execution.adaptation_slave_buffer_send = NULL;
-    free( exp1[0].execution.adaptation_slave_send );
-    exp1[0].execution.adaptation_slave_send = NULL;
     free( exp1[0].execution.adaptation_slave_recv );
     exp1[0].execution.adaptation_slave_recv = NULL;
     free( exp1[0].execution.receptionrequestslave );
     exp1[0].execution.receptionrequestslave = NULL;
-    free( exp1[0].execution.sendrequestslave );
-    exp1[0].execution.sendrequestslave = NULL;
 
     // Stopping criteria from initcooperativestoppingcriteriaess_: its receives are cancelled before
     // st, which they write into, is freed.
@@ -760,7 +788,6 @@ void asynchronousstoppingcriteriawithrestartess_(void *exp, int *stop, long *eva
 void asynchronousstoppingcriteriaess_(void *exp, int *stop, long *evaluation_local, double *best, double *cputime, double *maxtime, int *stopOptimization) {
     experiment_total *exp1;
     int i;
-    MPI_Request mpir;
     exp1 = (experiment_total *) exp;
     
     if (*stop < 1) {
@@ -776,15 +803,15 @@ void asynchronousstoppingcriteriaess_(void *exp, int *stop, long *evaluation_loc
             *stop = 3;
         }
     } 
-    if (*stop > 0) {
-                for (i = 0; i < exp1[0].execution.NPROC; i++) {
-                    if (exp1[0].execution.idp != i) {
-                        exp1[0].execution.st_sent = 1;
-                        MPI_Isend(&(exp1[0].execution.st_sent), 1, MPI_INT, i, 200, exp1[0].execution.comm, &mpir);
-                    }
-                }
+    // A rank may come here again before it leaves the loop, and the others expect one message.
+    if (*stop > 0 && !exp1[0].execution.st_sent) {
+        exp1[0].execution.st_sent = 1;
+        for (i = 0; i < exp1[0].execution.NPROC; i++) {
+            if (exp1[0].execution.idp != i) {
+                sendmessage(exp1, &exp1[0].execution.st_sent, 1, MPI_INT, i, 200);
+            }
+        }
     }
-        
 }
 
 
