@@ -56,6 +56,30 @@ static Groups make_groups(const long refits, const int nproc, const int rank)
 
     return groups;
 }
+
+/*
+ * The next refit for the calling rank's group, 1-based. The leader takes it
+ * from a counter on rank 0 and passes it to the rest of its group, so a group
+ * that finishes early goes on with the refits still pending instead of waiting
+ * for the others. An index past the last refit means the loop is over.
+ */
+static long next_refit(const int is_leader, MPI_Win counter_win, MPI_Comm group_comm)
+{
+    long taken = 0;
+
+    if (is_leader)
+    {
+        const long one = 1;
+
+        MPI_Win_lock(MPI_LOCK_SHARED, 0, 0, counter_win);
+        MPI_Fetch_and_op(&one, &taken, MPI_LONG, 0, 0, MPI_SUM, counter_win);
+        MPI_Win_unlock(0, counter_win);
+    }
+
+    MPI_Bcast(&taken, 1, MPI_LONG, 0, group_comm);
+
+    return taken + 1;
+}
 #endif
 
 /*
@@ -240,17 +264,12 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
     const Groups groups = make_groups(m - 1, nproc, rank);
     // The group's first rank leads it and reports to rank 0.
     const int is_leader = rank == share_start(nproc, groups.n_groups, groups.group);
-    // Refits of the group and the first of them, 1-based like the loop index.
-    const long iterations = share_size(m - 1, groups.n_groups, groups.group);
-    const long start_index = share_start(m - 1, groups.n_groups, groups.group) + 1;
 
     MPI_Comm group_comm;
     MPI_Comm_split(MPI_COMM_WORLD, (int) groups.group, rank, &group_comm);
 #else
     const EssComm group_comm = ESS_COMM_WORLD;
     const int is_leader = 1;
-    const long iterations = m - 1;
-    const long start_index = 1;
 #endif
 
     if (rank == 0)
@@ -310,6 +329,14 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
 #ifdef MPI
     // Every refit starts from rank 0's fit, whatever the other ranks ended up with.
     MPI_Bcast(NV_DATA_S(initial_params), NV_LENGTH_S(initial_params), MPI_DOUBLE, 0, MPI_COMM_WORLD);
+
+    // The refits handed out so far. Only rank 0 exposes it.
+    long refits_taken = 0;
+    MPI_Win counter_win;
+    MPI_Win_create(rank == 0 ? &refits_taken : NULL, rank == 0 ? (MPI_Aint) sizeof(long) : 0, sizeof(long),
+                   MPI_INFO_NULL, MPI_COMM_WORLD, &counter_win);
+#else
+    long refits_taken = 0;
 #endif
 
     // Only the leader of a group handles the results of its refits.
@@ -321,10 +348,18 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
             .n_params = NV_LENGTH_S(initial_params),
     };
 
-    const long end_index = iterations + start_index;
-
-    for (long i = start_index; i < end_index; ++i)
+    for (;;)
     {
+#ifdef MPI
+        const long i = next_refit(is_leader, counter_win, group_comm);
+#else
+        const long i = ++refits_taken;
+#endif
+        if (i > m - 1)
+        {
+            break;
+        }
+
         LongArray indices_to_remove = create_array((long[]) {i + 1}, 1);
 
         N_Vector texp = copy_vector_remove_indices(scaled_times, indices_to_remove);
@@ -367,6 +402,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
     }
 
 #ifdef MPI
+    MPI_Win_free(&counter_win);
     MPI_Comm_free(&group_comm);
 
     // The leaders hand their results to rank 0 only now, so no group ever

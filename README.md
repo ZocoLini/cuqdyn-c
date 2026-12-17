@@ -211,6 +211,9 @@ mpirun -np 6 --use-hwthread-cpus ./build/${BUILD_TYPE}-mpi/modules/cli/cli solve
   more ranks than refits every group is a single rank; the ranks left over join
   the groups, and each refit runs saCeSS in parallel over its group. With 10
   ranks and 4 refits the groups have 3, 3, 2 and 2 ranks.
+- The refits are handed out as the loop goes: a group that finishes one takes
+  the next one still pending, from a counter on rank 0, so no group sits idle
+  while others still have work.
 - Each group leader keeps the results of its refits and sends them to rank 0
   once, after the loop, so no group waits on rank 0 between refits.
 
