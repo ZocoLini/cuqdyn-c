@@ -20,15 +20,9 @@
 #include <time.h>  
 #include <limits.h>
 
-/// With log_scale the random solutions are generated in logarithm. Only them: eSS
-/// and SaCeSS work always with the normal values. Zero and the negative numbers
-/// have no logarithm, so a variable with such a lower bound is translated:
-///
-///   bounds -> translation -> logarithm -> random value -> exponential -> translation undone
-///
-/// A negative lower bound is moved to 1, and a zero to 1e-6 (1e-6 * upper if upper
-/// is less than 1): moved to 1, the logarithm of [0, 1] would be almost the normal
-/// scale. The bounds must be the final ones.
+// Prepares the log scale, used only to generate random solutions.
+// If the lower bound is zero or negative, the variable is translated first:
+// a negative one goes to 1 and a zero to 1e-6.
 void set_random_scales(experiment_total *exp) {
     experiment_benchmark *bench = &exp->test.bench;
     const int dim = bench->dim;
@@ -49,7 +43,7 @@ void set_random_scales(experiment_total *exp) {
 
         bench->log_min_dom[i] = lower;
         bench->log_max_dom[i] = upper;
-        // A fixed variable has only one value, and the bounds can be too extreme
+        // Fixed variables and extreme bounds stay in normal scale
         if (exp->test._log == 1 && upper > lower && lower + translation >= DBL_MIN && isfinite(upper + translation)) {
             bench->logindex[i] = 1;
             bench->log_translation[i] = translation;
@@ -59,7 +53,7 @@ void set_random_scales(experiment_total *exp) {
     }
 }
 
-/// The bounds to draw the random numbers: in logarithm for the variables that use it
+// Bounds used to generate the random values
 void randombounds_(void *exp1_, double *lower, double *upper) {
     const experiment_benchmark *bench = &((experiment_total *) exp1_)->test.bench;
 
@@ -67,14 +61,14 @@ void randombounds_(void *exp1_, double *lower, double *upper) {
     memcpy(upper, bench->log_max_dom, bench->dim * sizeof(double));
 }
 
-/// From the random numbers drawn in those bounds to the normal values
+// Back to the normal scale
 void randomtonormal_(void *exp1_, double *x) {
     const experiment_benchmark *bench = &((experiment_total *) exp1_)->test.bench;
     int i;
 
     for (i = 0; i < bench->dim; i++) {
         if (bench->logindex[i] == 1) {
-            // The rounding can leave it just out of the bounds
+            // Rounding can leave it just outside the bounds
             x[i] = fmin(fmax(exp(x[i]) - bench->log_translation[i], bench->min_dom[i]), bench->max_dom[i]);
         }
     }
