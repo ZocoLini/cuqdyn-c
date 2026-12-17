@@ -26,7 +26,49 @@ bands agree to 6e-3 (lv2, whose ensemble holds the 4 neighbouring optima),
 agreeing to 3.4e-6 (3.1e-4 worst, the stiff model's integration tolerance);
 after the flip every launch lands in a different basin of its non-identifiable
 landscape (J 0.3-76% apart), so its final outputs (θ̂ 10%, medians 7%, bands
-56%, Cov_p 75%) are informative only, as designed. Layer 6 (statistical: the production CLI with sacess against MATLAB with MEIGO, 10 seeds per side, matched budgets): lv2, ap and sir agree — LOO-median parameters 0.999-1.000, band widths 0.999-1.007, empirical coverage 1.000 on both sides, θ̂ of the full fit within 0.7% (lv2, where the two local solvers differ); nfkb spreads as its non-identifiability dictates (LOO-median parameters 0.13-13× apart between the two optimisers, observed-state band widths 0.98-1.28, hidden-state ones 0.7-2.9×) with coverage 1.000 on every state on the MATLAB side and on 14 of the 15 on the C side (0.986 on the hidden y14). Layer 6 under MPI (`--np`, same budget, same MATLAB seeds): at 2 processes the MPI build gives the serial build's bytes, 40 of 40 seeds over the four problems. Sharing the refits one process each (np 30, 8, 30, 36) leaves lv2, ap and sir as the serial run (band widths 1.000, coverage 1.000), but nfkb's full-data fit, a saCeSS run over all 36 processes, is starved: hidden-state bands up to 7.6× MATLAB's, coverage down to 0.82. With saCeSS in every refit (np 120, 32, 120, 144) sir is unchanged, ap's observed y4 band narrows to 0.82× with coverage 1.000, lv2's θ̂ spreads 0.94-1.03 with coverage 0.81 on y2, and nfkb's bands widen up to 7.8× on observed states and 11× on hidden ones. Both are the budget, which saCeSS shares among its processes (see "Layer 6 under MPI"): with every saCeSS process given the whole budget, an experiment not in this branch, lv2 and sir agree again on every state, ap is unchanged, and nfkb's observed-state bands come back to 0.72-1.05 with coverage at least 0.997.
+56%, Cov_p 75%) are informative only, as designed.
+
+Those layer-5 figures were measured on drago before the JSON configuration. The
+two linear cascades, which are not presets (see "Adding a problem"), ran layer
+5 and the six problems layer 6 on 2026-12-17 with the JSON configuration
+(MATLAB R2024a on Windows, the C in WSL):
+
+- **Layer 5, linear cascades**: no cost mismatch on any identical prefix. With
+  two states all 41 launches reach the same optimum and the final outputs agree
+  to 4e-8. With three states 29 of 36 launches reach the same optimum, 4 the
+  solution with k1 and k2 exchanged and 3 are just over the 1e-4 tolerance,
+  with J equal to 1e-7 in all 7; the bands agree to 4e-6.
+- **Layer 6, serial build** (10 seeds per side, C / MATLAB ratio of the medians
+  over the seeds):
+
+| Problem | θ̂ | LOO-median parameters | Band widths | Coverage, MATLAB and C |
+|---|---|---|---|---|
+| `linear-cascade-partobs` | 1.000 | 1.000 | 1.000 | 1.000 on both |
+| `lotka-volterra-partobs` | 0.999-1.001 | 1.000 | 1.000-1.001 | 1.000 on both |
+| `alpha-pinene-partobs` | 1.000 | 0.999-1.000 | 1.000-1.001 | 1.000 on both |
+| `sir-partobs` | 1.000 | 1.000 | 1.000 | 1.000 on both |
+| `linear-cascade3-partobs`, seeds with k1 > k2 | 1.000 | - | 1.000 | 0.343, 1.000, 1.000 on both |
+| `linear-cascade3-partobs`, seeds with k1 < k2 | 1.000 | - | 1.000 | 0, 0, 1.000 on both |
+| `nfkb-partobs`, against one MATLAB run | 0.28-6.4 | 0.27-8.9 | 0.40-2.4 | at least 0.997 on the C side |
+
+With only its last state observed, the three-state cascade fits equally well
+with k1 and k2 exchanged, and the seed decides which solution comes out (k1 >
+k2, the true order, in 3 MATLAB and 8 C seeds). Within each solution both
+sides give the same bands, and with the wrong one the bands of the two hidden
+states miss the truth on both sides: a limit of the method, not of the port.
+nfkb spreads as its non-identifiability dictates; it is compared here with the
+one MATLAB run of its layer-4 reference, not yet with 10 MATLAB seeds.
+
+- **Layer 6 under MPI**: with 8 processes and no split options the results are
+  the serial ones byte for byte (2 seeds of each of the six problems). With
+  SaCeSS in every fit (`--np=16 --parallel_fits=4 --sacess_workers=3`, the same
+  budget) the LOO-median parameters stay within 0.3% of the serial run and the
+  band widths within 2% on all but nfkb. The full-data fit is the one that gets
+  short of evaluations: on `linear-cascade-partobs` (1000 evaluations shared by
+  16 processes) θ̂ spreads 0.99-1.04 and the coverage of the hidden state falls
+  to 0.80; with 16000 evaluations both are as in the serial run (see "Layer 6
+  under MPI").
+
 Layers 1-4 need no MATLAB: their references are versioned as plain text.
 
 Everything is driven by one script, `validation/run_validation.sh`:
@@ -505,7 +547,7 @@ How it is obtained:
   start); layer 6 measures the production C as it is, warm start included.
 - **Layer 6 compares two different optimisers** (sacess with `dhc`, MEIGO with
   `lsqnonlin`), each with its own randomness, so its numbers are what they are:
-  on nfkb the parameter medians differ up to 13× between the two because the
+  on nfkb the parameter medians differ several-fold between the two because the
   problem is non-identifiable, not because of the port — layer 5 is the
   deterministic check of the same pipeline.
 - **Local solver.** MEIGO uses `lsqnonlin`, the sacess configs use `dhc`. This
