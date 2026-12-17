@@ -1,7 +1,0 @@
-- Validacion del metodo traspilado.  -> David y Marta
-- Debug sin compilar siquiera.
-- Bootstrap trayectorial.
-- Verificar que lo de las Sensitivities ete bien implementado
-- Eliminar librerias misqp y xml2              -> David (done)
-- OpenMP: the SACESS_OPENMP branch of ess_solver.c is gone; it had drifted from the live path
-  (warm start divided by time_scaling, no bound scaling or observed_idx past thread 0).
