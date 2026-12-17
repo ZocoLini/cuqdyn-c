@@ -4,9 +4,15 @@
 #include "bench_wrapper.h"
 #include "config.h"
 
-int main()
+int main(int argc, char **argv)
 {
-    CuqDynContext context = init_cuqdyn_context_from_file(EXAMPLES_DIR "/logistic/ess_cuqdyn.json", NULL);
+    if (argc != 2)
+    {
+        fprintf(stderr, "Usage: %s <config.json>\n", argv[0]);
+        return 1;
+    }
+
+    CuqDynContext context = init_cuqdyn_context_from_file(argv[1], NULL);
     if (context == NULL)
     {
         return 1;

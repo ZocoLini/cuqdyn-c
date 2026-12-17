@@ -60,7 +60,7 @@ int load_configuration(const SacessConf *conf, experiment_total *exptotal)
     if (conf->method != SACESS_METHOD_SACESS)
     {
         return fail(exptotal,
-                    "opt_solver.method.global_search.solver: an MPI build runs SaCeSS; use the example's sacess_cuqdyn.json");
+                    "opt_solver.method.global_search.solver: an MPI build needs \"SaCeSS\" here, and its opt_solver.parallelization block");
     }
     if (!conf->has_parallelization)
     {
