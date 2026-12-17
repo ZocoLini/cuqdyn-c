@@ -20,62 +20,42 @@
 #include <time.h>  
 #include <limits.h>
 
-/// The scale to generate random values between two bounds, as in libhpcopt:
+/// With log_scale the random solutions are generated in logarithm. Only them: eSS
+/// and SaCeSS work always with the normal values. Zero and the negative numbers
+/// have no logarithm, so a variable with such a lower bound is translated:
 ///
-///   lower = upper                                  uniform
-///   lower < 0                                      uniform
-///   lower > 0 and upper at least 10 times bigger   uniform in the logarithm
-///   lower > 0 and upper less than 10 times bigger  uniform
-///   lower = 0 and upper >= 10 or upper <= 0.1      uniform in the logarithm, with a shift
-///   lower = 0 and upper between 0.1 and 10         uniform
+///   bounds -> translation -> logarithm -> random value -> exponential -> translation undone
 ///
-/// A zero has no logarithm, so the shift is added to both bounds and taken away
-/// from the value: 1 if upper >= 10 and upper^2 if upper <= 0.1.
-/// Returns 1 for the logarithm and 0 for the normal scale.
-int random_in_log(double lower, double upper, double *shift) {
-    // An exact order of magnitude, as [0.1, 1], has to count as one
-    const double order = 10.0 * (1.0 - 1e-12);
-
-    *shift = 0.0;
-    if (lower < 0.0 || lower == upper) return 0;
-    if (lower == 0.0) {
-        if (upper < order && upper * order > 1.0) return 0;
-        *shift = upper > 1.0 ? 1.0 : upper * upper;
-    } else if (upper < lower * order) {
-        return 0;
-    }
-    // Bounds too extreme for the logarithm
-    if (lower + *shift < DBL_MIN || !isfinite(upper + *shift)) {
-        *shift = 0.0;
-        return 0;
-    }
-    return 1;
-}
-
-/// Chooses the scale of each variable. Only the random solutions use it: eSS and
-/// SaCeSS work always with the normal values. The bounds must be the final ones.
+/// A negative lower bound is moved to 1, and a zero to 1e-6 (1e-6 * upper if upper
+/// is less than 1): moved to 1, the logarithm of [0, 1] would be almost the normal
+/// scale. The bounds must be the final ones.
 void set_random_scales(experiment_total *exp) {
-    const int dim = exp->test.bench.dim;
-    const int integers = exp->test.int_var + exp->test.bin_var;
+    experiment_benchmark *bench = &exp->test.bench;
+    const int dim = bench->dim;
     int i;
 
-    exp->test.bench.logindex = (int *) calloc(dim, sizeof(int));
-    exp->test.bench.log_shift = (double *) calloc(dim, sizeof(double));
-    exp->test.bench.log_min_dom = (double *) malloc(dim * sizeof(double));
-    exp->test.bench.log_max_dom = (double *) malloc(dim * sizeof(double));
+    bench->logindex = (int *) calloc(dim, sizeof(int));
+    bench->log_translation = (double *) calloc(dim, sizeof(double));
+    bench->log_min_dom = (double *) malloc(dim * sizeof(double));
+    bench->log_max_dom = (double *) malloc(dim * sizeof(double));
 
     for (i = 0; i < dim; i++) {
-        const double lower = exp->test.bench.min_dom[i];
-        const double upper = exp->test.bench.max_dom[i];
-        double shift = 0.0;
+        const double lower = bench->min_dom[i];
+        const double upper = bench->max_dom[i];
+        double translation = 0.0;
 
-        // The integer and binary variables are the last ones
-        if (exp->test._log == 1 && i < dim - integers) {
-            exp->test.bench.logindex[i] = random_in_log(lower, upper, &shift);
+        if (lower < 0.0) translation = 1.0 - lower;
+        else if (lower == 0.0) translation = EPSILON_LOG * fmin(1.0, upper);
+
+        bench->log_min_dom[i] = lower;
+        bench->log_max_dom[i] = upper;
+        // A fixed variable has only one value, and the bounds can be too extreme
+        if (exp->test._log == 1 && upper > lower && lower + translation >= DBL_MIN && isfinite(upper + translation)) {
+            bench->logindex[i] = 1;
+            bench->log_translation[i] = translation;
+            bench->log_min_dom[i] = log(lower + translation);
+            bench->log_max_dom[i] = log(upper + translation);
         }
-        exp->test.bench.log_shift[i] = shift;
-        exp->test.bench.log_min_dom[i] = exp->test.bench.logindex[i] == 1 ? log(lower + shift) : lower;
-        exp->test.bench.log_max_dom[i] = exp->test.bench.logindex[i] == 1 ? log(upper + shift) : upper;
     }
 }
 
@@ -95,7 +75,7 @@ void randomtonormal_(void *exp1_, double *x) {
     for (i = 0; i < bench->dim; i++) {
         if (bench->logindex[i] == 1) {
             // The rounding can leave it just out of the bounds
-            x[i] = fmin(fmax(exp(x[i]) - bench->log_shift[i], bench->min_dom[i]), bench->max_dom[i]);
+            x[i] = fmin(fmax(exp(x[i]) - bench->log_translation[i], bench->min_dom[i]), bench->max_dom[i]);
         }
     }
 }

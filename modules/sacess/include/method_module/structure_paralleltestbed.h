@@ -63,7 +63,7 @@ extern "C" {
         /// 1 for the variables whose random values are generated in logarithm
         int * logindex;
         /// What those variables add to their bounds before the logarithm
-        double *log_shift;
+        double *log_translation;
         int idtype;
         int estime_init_cond;
         double *CL;

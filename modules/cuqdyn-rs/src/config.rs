@@ -389,8 +389,8 @@ pub struct OptSolver {
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Run {
-    /// 1: the bounds of each variable say if its random solutions are generated
-    /// in logarithm (random_in_log in sacess). 0: all of them are uniform.
+    /// 1: the random solutions are generated in logarithm. 0: in the normal scale.
+    /// The search is always in the normal scale.
     #[get = "pub"]
     #[serde(default = "one", deserialize_with = "de_int")]
     pub(crate) log_scale: c_int,

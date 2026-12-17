@@ -133,7 +133,7 @@ int create_expetiment_struct(const SacessConf *conf, experiment_total *exptotal,
 	(*exptotal).test.log_percentage = NULL;
 	(*exptotal).test.output_gant_log = NULL;
 	(*exptotal).test.result_output = NULL;
-	exptotal->test.bench.log_shift = NULL;
+	exptotal->test.bench.log_translation = NULL;
 	exptotal->test.bench.logindex = NULL;
 	exptotal->test.bench.log_max_dom = NULL;
 	exptotal->test.bench.log_min_dom = NULL;
@@ -437,9 +437,9 @@ void destroyexp(experiment_total *exp) {
         (*exp).test.result_output=NULL;
     }
 
-    if ((*exp).test.bench.log_shift != NULL) {
-        free((*exp).test.bench.log_shift);
-        (*exp).test.bench.log_shift=NULL;
+    if ((*exp).test.bench.log_translation != NULL) {
+        free((*exp).test.bench.log_translation);
+        (*exp).test.bench.log_translation=NULL;
     }
     if ((*exp).test.bench.logindex != NULL) {
         free((*exp).test.bench.logindex);

@@ -1,7 +1,5 @@
 #include <method_module/structure_paralleltestbed.h>
 
-int random_in_log(double lower, double upper, double *shift);
-
 void set_random_scales(experiment_total *);
 
 void randombounds_(void *, double *, double *);
