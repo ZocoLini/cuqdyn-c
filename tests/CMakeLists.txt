@@ -119,8 +119,8 @@ if(Python3_Interpreter_FOUND)
     add_test(
         NAME test_converter
         COMMAND
-            bash ${CMAKE_CURRENT_SOURCE_DIR}/test_converter.sh
-            ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}
+            ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_converter.py
+            ${CMAKE_SOURCE_DIR}
     )
 endif()
 
