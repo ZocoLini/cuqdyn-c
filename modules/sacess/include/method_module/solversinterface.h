@@ -2,7 +2,7 @@
  * File:   serSolvers.h
  * Author: david
  *
- * Created on 6 de junio de 2013, 12:09
+ * Created on 6 June 2013, 12:09
  */
 
 #ifndef SERSOLVERS_H

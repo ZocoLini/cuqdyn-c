@@ -2,7 +2,7 @@
  * File:   configuration.h
  * Author: david
  *
- * Created on 11 de junio de 2013, 19:53
+ * Created on 11 June 2013, 19:53
  */
 
 #ifndef CONFIGURATION_H

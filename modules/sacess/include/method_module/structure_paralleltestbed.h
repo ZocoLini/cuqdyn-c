@@ -2,7 +2,7 @@
  * File:   structure_paralleltestbed.h
  * Author: david
  *
- * Created on 30 de mayo de 2013, 13:13
+ * Created on 30 May 2013, 13:13
  */
 
 #ifndef STRUCTURE_PARALLELTESTBED_H
