@@ -710,8 +710,7 @@ void returnIndv(experiment_total exp1, double *v, int N, int D, double *best, in
     } else if (strcmp(exp1.par_st->SelectionPolicy, random) == 0) {
         returnRandom(v, N, D, best, sizeBest);
     } else {
-        perror(error1);
-        exit(2);
+        sacess_fatal("unknown selection policy: %s", exp1.par_st->SelectionPolicy);
     }
 
 
@@ -730,8 +729,7 @@ void replaceIndv(experiment_total exp1, double *v, int N, int D, double *worst, 
     } else if (strcmp(exp1.par_st->ReplacePolicy, random) == 0) {
         replaceRandom(v, N, D, worst, sizeBest);
     } else {
-        perror(error2);
-        exit(2);
+        sacess_fatal("unknown replacement policy: %s", exp1.par_st->ReplacePolicy);
     }
 }
 

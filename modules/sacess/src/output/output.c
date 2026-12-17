@@ -301,6 +301,7 @@ void printadaptation_(void *exp1_, double *balance, int *dim, int *counter, doub
     if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
+        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
 
         fprintf(p3, "\tID[%d] - ADAPTING THREAD -- new balance %lf, new size of refset %d, new ncounter %d - TIME[%lf]\n",
                 exp1[0].execution.idp,  *balance, *dim, *counter, *time );
@@ -321,6 +322,7 @@ void printadaptationslave_(void *exp1_, int *recp, int *send, long *diff_evals, 
     if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
+        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
 
         fprintf(p3, "\tID[%d] - SEND ADAPTING SIGNAL TO MASTER -- recv sol %d send sol %d diff-evals %ld - TIME[%lf]\n",
                 exp1[0].execution.idp,  *recp, *send, *diff_evals, *time );
@@ -341,6 +343,7 @@ void printadaptationmaster_(void *exp1_, int *origin, int *dest, double *balance
     if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
+        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
         if (*accept == 1) {
 	    if (*adap == 1) {
             fprintf(p3, "\tID[%d] - SEND ADAPTING THREAD %d [RECV>SEND] -- new balance %lf, new size of refset %d, new ncounter %d [best id %d] [ACCEPT] - TIME[%lf]\n",
@@ -376,6 +379,7 @@ void printadaptationscores_(void *exp1_, double *scores, int *NPROC) {
     if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
+        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
 
         fprintf(p3, "\tID[%d] - ADAPTING SCORES:  ", exp1[0].execution.idp );
 	for (i=0;i<*NPROC;i++) {
@@ -399,6 +403,7 @@ void printdesadaptationmaster_(void *exp1_, int *origin, int *dest, double *bala
     if (SACESS_LOGFILE && exp1[0].test.output == 1) {
 
         p3 = fopen((char *) exp1[0].test.log_output, "a");
+        if (p3 == NULL) sacess_fatal("cannot open %s: %s", (char *) exp1[0].test.log_output, strerror(errno));
 
         fprintf(p3, "\tID[%d] - SEND (DES)ADAPTING THREAD %d  -- new balance %lf, new size of refset %d, new ncounter %d [best id %d] - TIME[%lf]\n",
                 exp1[0].execution.idp,  *origin, *balance, *dim, *counter, *dest, *time );
