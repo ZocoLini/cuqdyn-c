@@ -45,19 +45,21 @@ target_compile_options(test_baseline PRIVATE -O0 -g -UNDEBUG)
 add_test(
     NAME layer2_4_lv2
     COMMAND
-        test_baseline ${VALIDATION_DIR} lv2 ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json
+        test_baseline ${VALIDATION_DIR} lv2
+        ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json
         ${EXAMPLES}/lotka-volterra-partobs/data.txt
 )
 add_test(
     NAME layer2_4_sir
     COMMAND
-        test_baseline ${VALIDATION_DIR} sir ${EXAMPLES}/sir-partobs/ess_cuqdyn.json
-        ${EXAMPLES}/sir-partobs/data.txt
+        test_baseline ${VALIDATION_DIR} sir
+        ${EXAMPLES}/sir-partobs/ess_cuqdyn.json ${EXAMPLES}/sir-partobs/data.txt
 )
 add_test(
     NAME layer2_4_nfkb
     COMMAND
-        test_baseline ${VALIDATION_DIR} nfkb ${EXAMPLES}/nfkb-partobs/ess_cuqdyn.json
+        test_baseline ${VALIDATION_DIR} nfkb
+        ${EXAMPLES}/nfkb-partobs/ess_cuqdyn.json
         ${EXAMPLES}/nfkb-partobs/data.txt
 )
 add_test(
@@ -78,7 +80,8 @@ add_test(
     NAME layer3_lv2
     COMMAND
         test_cost_replay ${VALIDATION_DIR}/references/lv2.txt
-        ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json ${EXAMPLES}/lotka-volterra-partobs/data.txt
+        ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json
+        ${EXAMPLES}/lotka-volterra-partobs/data.txt
 )
 
 set_tests_properties(
@@ -117,11 +120,16 @@ target_include_directories(
 target_link_libraries(pipeline_meigo cuqdyn-c)
 target_compile_options(pipeline_meigo PRIVATE -O0 -g -UNDEBUG)
 
+# An MPI build only takes the configuration of SaCeSS.
+set(loopback_conf ess_cuqdyn.json)
+if(CUQDYN_MPI)
+    set(loopback_conf sacess_cuqdyn.json)
+endif()
 add_test(
     NAME layer5_loopback_lv2
     COMMAND
         bash ${VALIDATION_DIR}/c/loopback_check.sh $<TARGET_FILE:pipeline_meigo>
-        ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json
+        ${EXAMPLES}/lotka-volterra-partobs/${loopback_conf}
         ${EXAMPLES}/lotka-volterra-partobs/data.txt
         ${CMAKE_CURRENT_BINARY_DIR}/loopback_lv2 "0.5 0.02 0.02 0.5"
 )

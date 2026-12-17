@@ -3,7 +3,7 @@
 # a loopback that returns a fixed theta. Checks that the run completes and the
 # results file carries one parameter per model parameter.
 #
-#   loopback_check.sh <pipeline_meigo> <ess_cuqdyn.json> <data> <out_dir> "<theta>"
+#   loopback_check.sh <pipeline_meigo> <config.json> <data> <out_dir> "<theta>"
 
 set -euo pipefail
 
@@ -13,9 +13,10 @@ DATA=$3
 OUT=$4
 THETA=$5
 
-mkdir -p "$OUT"
+# The program creates the directory, and stops if it exists.
+rm -rf "$OUT"
 CUQDYN_MEIGO_LOOPBACK_THETA="$THETA" CUQDYN_MEIGO_LOOPBACK_EVALS=2 CUQDYN_MEIGO_TRACE_DIR="$OUT" \
-  "$BIN" solve -c "$CONF" -d "$DATA" -o "$OUT/" >"$OUT/run.log" 2>&1
+  "$BIN" solve -c "$CONF" -d "$DATA" -o "$OUT" >"$OUT.log" 2>&1
 
 test -f "$OUT/cuqdyn-results.txt"
 N_THETA=$(echo "$THETA" | wc -w)

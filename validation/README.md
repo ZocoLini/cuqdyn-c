@@ -242,39 +242,39 @@ decision. `CUQDYN_L5_LOCAL_SOLVER=lsqnonlin` restores the reference local solver
 `--side=matlab` and `--side=report` run one half, for when the two sides live on
 different machines: copy `results/layer6/<name>/` across and run the report.
 
-**Layer 6 under MPI.** `--np=N` makes the C side the parallel run of #23: the
-MPI build (`build --np=N`, into `build/release-mpi`) under `mpirun -n N`
-(`--mpirun="..."` for another launcher), with the example's `sacess_cuqdyn.json`
-at the same budget as the serial side. `cuqdyn.c` decides what N buys: the
-full-data fit runs on all N processes, the m-1 leave-one-out refits are shared
-among min(m-1, N) groups, and a group of more than two processes runs saCeSS,
-a smaller one the sequential eSS with the same options. So N <= 2 is the serial
-computation (the example's `sacess_cuqdyn.json` differs from its
-`ess_cuqdyn.json` only in the global solver, the `parallelization` block and the
-budget), 2 < N <= m-1 shares the
-refits out one process each (saCeSS only on the full fit), and N >= 3(m-1) puts
-saCeSS in every refit. The seeds go to `c-np<N>/` and the report to
-`report-np<N>.md`, against the same MATLAB seeds as the serial run; `--side=c`
-reuses the ones already in `--output_dir`, and refuses to run when its
+**Layer 6 under MPI.** `--np=N` makes the C side the MPI build (`build --np=N`,
+into `build/release-mpi`) under `mpirun -n N` (`--mpirun="..."` for another
+launcher), with the example's `sacess_cuqdyn.json` at the same budget as the
+serial side. The processes are split as the CLI does it:
+
+- Without more options every fit is the sequential eSS, and up to m-1
+  leave-one-out refits run at the same time. The results have to be the ones of
+  the serial build.
+- `--parallel_fits=F` and `--sacess_workers=W` are the `-pf` and `-sw` of the CLI:
+  F refits at a time, each one a SaCeSS of W workers (3 or more) and one
+  coordinator, so N = F x (W + 1). The full-data fit is a SaCeSS over the N
+  processes. With only one of them the CLI calculates the other.
+
+The seeds go to `c-np<N>/` (`c-np<N>-pf<F>-sw<W>/` with the options) and the
+report to `report-np<N>.md`, against the same MATLAB seeds as the serial run;
+`--side=c` reuses the ones already in `--output_dir`, and refuses to run when its
 `settings.txt` (budget included) differs from theirs. With `--sbatch` the C job
 asks for N tasks of one core each, so beyond one node it needs a partition that
 spans several (`--sbatch_opts="-p ..."`).
 
-The budget means something else under saCeSS. Every eSS run gets
-`maxevaluation`, but saCeSS shares it among the processes of the run: a slave
+The budget means something else under SaCeSS. The sequential eSS gets all of
+`maxevaluation`, but SaCeSS shares it among the processes of the run: a worker
 stops once its own evaluations times the number of processes reach it
-(`parallel_functions_cooperative_eSS.c`), and the master evaluates nothing. The
-sequential eSS of a group of one or two gets all of it. So at the same budget a
-saCeSS run does the work of one serial run spread over its processes, and the
-full-data fit over N processes gives each about `maxevaluation / N`: 20000 over
-144 processes is less than nfkb's initial population of 296.
+(`parallel_functions_cooperative_eSS.c`), and the coordinator evaluates nothing.
+So the full-data fit over N processes gives each one about `maxevaluation / N`:
+20000 over 144 processes is less than nfkb's initial population of 296.
 
 ```bash
-# the refits shared out, then saCeSS in every refit (lv2: m - 1 = 30)
+# the refits in parallel with eSS, then SaCeSS in every fit (lv2: m - 1 = 30)
 validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=lv2 --np=30 \
     --side=c --sbatch --env=$HOME/cuqdyn-c-mpi-env.sh
-validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=lv2 --np=120 \
-    --side=c --sbatch --env=$HOME/cuqdyn-c-mpi-env.sh --sbatch_opts="-p special"
+validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=lv2 --np=16 \
+    --parallel_fits=4 --sacess_workers=3 --side=c --sbatch --env=$HOME/cuqdyn-c-mpi-env.sh
 ```
 
 Both layers take their budget from the `PRESETS` table of `run_validation.sh`,
@@ -297,11 +297,11 @@ Nothing a run writes is versioned. Everything lands under `--output_dir`
 | `layer 2`, `layer 4` | `layer2_4/<name>/report.txt` | per-check table: trajectory, each dy/dθ block, bands, `Cov_p`, `std_y` |
 | `layer 3` | `layer3/<name>/report.txt` | cost agreement over the recorded search |
 | `layer 5` | `layer5/<name>/report.md` | per-launch lock-step table and final outputs |
-| | `layer5/<name>/c/` | `cuqdyn-results.txt`, `run.log`, `meigo_server.log`, traces `evals_<k>.txt` / `theta_<k>.txt` |
+| | `layer5/<name>/c/` | `cuqdyn-results.txt`, traces `evals_<k>.txt` / `theta_<k>.txt`; its logs are `c.log` and `meigo_server.log`, next to it |
 | | `layer5/<name>/matlab/` | the layer-4 artefact set, `params_median.txt`, the same traces, `run.log` |
 | `layer 6` | `layer6/<name>/report.md` (+ PNGs with matplotlib) | distributions side by side |
-| | `layer6/<name>/c/seed_<k>/`, `matlab/seed_<k>/` | one full run per seed, with `timing.txt` |
-| `layer 6 --np=N` | `layer6/<name>/report-np<N>.md`, `c-np<N>/seed_<k>/` | the same, for the MPI run; `c-np<N>/` also keeps the `sacess_cuqdyn.json` it ran with and its `run_info.txt` |
+| | `layer6/<name>/c/seed_<k>/`, `matlab/seed_<k>/` | one full run per seed, with `timing.txt`; the log of a C seed is `c/seed_<k>.log` |
+| `layer 6 --np=N` | `layer6/<name>/report-np<N>.md`, `c-np<N>/seed_<k>/` | the same, for the MPI run (`-pf<F>` and `-sw<W>` are added to the names when given); `c-np<N>/` also keeps the `sacess_cuqdyn.json` it ran with and its `run_info.txt` |
 | any `layer` | `<layer>/<name>/settings.txt` | the exact problem and run settings both sides used |
 | | `<layer>/<name>/ess_cuqdyn.json` | the configuration the C side ran with when a budget applies (preset or `--budget`): the example's, with that budget |
 | `--sbatch` | `slurm/layer<N>_<name>_<job>.log` | the job logs |
@@ -508,10 +508,12 @@ How it is obtained:
   on nfkb the parameter medians differ up to 13× between the two because the
   problem is non-identifiable, not because of the port — layer 5 is the
   deterministic check of the same pipeline.
-- **Local solver.** MEIGO uses `lsqnonlin`, the sacess configs use `dhc`. Both
-  search in log scale. This is a legitimate difference between two optimisers
-  and belongs to what layer 6 measures; layer 5 removes it by using MEIGO on
-  both sides, with `dhc` (see above).
+- **Local solver.** MEIGO uses `lsqnonlin`, the sacess configs use `dhc`. This
+  is a legitimate difference between two optimisers and belongs to what layer 6
+  measures; layer 5 removes it by using MEIGO on both sides, with `dhc` (see
+  above). The scale is the same on both sides: the random solutions are
+  generated in log scale (`log_var` in MEIGO, `log_scale` in sacess) and the
+  search is in normal scale.
 - **The weak-direction reliability diagnostic** (`local_reliability()` in
   `cuqdyn_fim_covariance.m`, Algorithm 4 step 8 of the paper) is not ported:
   `cuqdyn-c_options.fim.weak_fraction_threshold` is parsed from the configuration but never read.
@@ -522,14 +524,13 @@ How it is obtained:
   ensembles produces a negative eigenvalue, so it remains unexercised.
 - **The MPI build only in layer 6.** Layers 1-5 run the serial build: the
   kernels, the integration and the band stage are the same code in both, and
-  what MPI adds, the sharing of the refits and saCeSS, is end-to-end
+  what MPI adds, the sharing of the refits and SaCeSS, is end-to-end
   behaviour that layer 6 `--np` measures.
-- **One budget for runs of different sizes under MPI.** `cuqdyn.c` passes the
+- **One budget for runs of different sizes under SaCeSS.** `cuqdyn.c` passes the
   same `maxevaluation` to the full-data fit over all N processes and to each
-  refit over its group, and saCeSS divides it by the size of the run (see
-  "Layer 6 under MPI"). No single value suits both: the more processes, the
-  less each one searches. This is a property of the C side, not something
-  MATLAB has; layer 6 `--np` shows what it costs.
+  refit over its group, and SaCeSS divides it by the size of the run (see
+  "Layer 6 under MPI"). The more processes, the less each one searches. This is
+  a property of the C side, not something MATLAB has.
 - **The hybrid covariance variety end to end.** The library propagates both
   varieties (`Q_low_fim`, `Q_low_hybrid` in `cuqdyn-results.txt`); layers 4, 5
   and 6 compare the FIM one, which is what the MATLAB reference run produces.

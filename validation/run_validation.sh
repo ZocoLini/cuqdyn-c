@@ -44,11 +44,14 @@
 #   --seed_list="3 4"    layer 6: exactly these seeds
 #   --side=c|matlab|report|all   layer 6: one half only (default all)
 #   --np=N               layer 6: the C side is the MPI build under N processes
-#                        with the example's sacess_cuqdyn.json at the same budget,
-#                        the parallel run of #23; its seeds go to c-np<N>/ and
-#                        the comparison to report-np<N>.md, next to the serial
-#                        ones. The MATLAB side does not change, so --side=c
-#                        reuses its seeds
+#                        with the example's sacess_cuqdyn.json at the same budget.
+#                        Its seeds go to c-np<N>/ and the comparison to
+#                        report-np<N>.md, next to the serial ones. The MATLAB
+#                        side does not change, so --side=c reuses its seeds
+#   --parallel_fits=N    layer 6 with --np: the -pf and -sw of the CLI. Without
+#   --sacess_workers=N   them every fit is the sequential eSS; with them it is
+#                        SaCeSS, N = pf x (sw + 1), and the directory is
+#                        c-np<N>-pf<N>-sw<N>/
 #   --mpirun="CMD"       layer 6 with --np: the launcher, given -n N after it
 #                        (default: mpirun -x SACESS_SEED, OpenMPI)
 #   --base_seed=N        layer 5: launch k is seeded N + k (default 20260917)
@@ -68,6 +71,8 @@
 #       --matlab_module=MATLAB/2024b
 #   validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=lv2 --np=30 \
 #       --side=c --sbatch
+#   validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=lv2 --np=16 \
+#       --parallel_fits=4 --sacess_workers=3 --side=c --sbatch
 #   validation/run_validation.sh references --c_repo=$C --matlab_repo=$M --problem=lv2
 #   validation/run_validation.sh layer 5 --c_repo=$C --matlab_repo=$M \
 #       --c_problem=example-files/linear-cascade-partobs \
@@ -141,6 +146,8 @@ BUDGET=""
 SBATCH=0
 SBATCH_OPTS=""
 NP=""
+PARALLEL_FITS=""
+SACESS_WORKERS=""
 MPIRUN="mpirun -x SACESS_SEED"
 PASS_THROUGH=()
 
@@ -167,6 +174,8 @@ for arg in "$@"; do
   --port=*) PORT="${arg#*=}" ;;
   --budget=*) BUDGET="${arg#*=}" ;;
   --np=*) NP="${arg#*=}" ;;
+  --parallel_fits=*) PARALLEL_FITS="${arg#*=}" ;;
+  --sacess_workers=*) SACESS_WORKERS="${arg#*=}" ;;
   --mpirun=*) MPIRUN="${arg#*=}" ;;
   --sbatch) SBATCH=1 ;;
   --sbatch_opts=*) SBATCH_OPTS="${arg#*=}" ;;
@@ -218,6 +227,8 @@ case "$NP" in
 "" | [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9]) ;;
 *) die "--np needs a number of processes, got: $NP" ;;
 esac
+[ -n "$NP" ] || [ -z "$PARALLEL_FITS$SACESS_WORKERS" ] ||
+  die "--parallel_fits and --sacess_workers need --np"
 # The variant of scripts/build.sh: MPI only for a parallel run.
 VARIANT=serial
 [ -z "$NP" ] || VARIANT=mpi
@@ -367,6 +378,8 @@ write_run_info() {
     echo "layer5_local_solver ${CUQDYN_L5_LOCAL_SOLVER:-dhc}"
     echo "layer6_seeds ${SEED_LIST:-1..$SEEDS}"
     [ -z "$NP" ] || echo "layer6_np $NP ($MPIRUN)"
+    [ -z "$PARALLEL_FITS" ] || echo "layer6_parallel_fits $PARALLEL_FITS"
+    [ -z "$SACESS_WORKERS" ] || echo "layer6_sacess_workers $SACESS_WORKERS"
   } >"$tmp"
   mv "$tmp" "$dir/run_info.txt"
 }
@@ -460,23 +473,24 @@ cmd_layer5() {
   need_matlab
   need_matlab_problem
   rm -rf "$out"
-  mkdir -p "$out/c" "$out/matlab"
+  # The program creates $out/c, so the logs of the C side are next to it.
+  mkdir -p "$out/matlab"
   write_settings "$out"
   write_run_info "$out"
   port="${PORT:-$(free_port)}"
 
   echo "=== $P_NAME: C pipeline, MEIGO served by MATLAB (port $port, base seed $BASE_SEED) ==="
   CUQDYN_MEIGO_PORT="$port" CUQDYN_MEIGO_TRACE_DIR="$out/c" \
-    "$BIN/pipeline_meigo" solve -c "$P_CUQDYN" -d "$P_DATA" -o "$out/c/" \
-    >"$out/c/run.log" 2>&1 &
+    "$BIN/pipeline_meigo" solve -c "$P_CUQDYN" -d "$P_DATA" -o "$out/c" \
+    >"$out/c.log" 2>&1 &
   c_pid=$!
   sleep 2
   run_matlab "$VALIDATION/matlab" \
-    "meigo_server('$out/settings.txt', $port, $BASE_SEED, '$out/c')" "$out/c/meigo_server.log" || {
-    kill "$c_pid" 2>/dev/null || true
-    die "meigo_server failed - see $out/c/meigo_server.log"
-  }
-  wait "$c_pid" || die "pipeline_meigo failed - see $out/c/run.log"
+    "meigo_server('$out/settings.txt', $port, $BASE_SEED, '$out/c')" "$out/meigo_server.log" || {
+      kill "$c_pid" 2>/dev/null || true
+      die "meigo_server failed - see $out/meigo_server.log"
+    }
+  wait "$c_pid" || die "pipeline_meigo failed - see $out/c.log"
 
   echo "=== $P_NAME: MATLAB pipeline, same seeds ==="
   run_matlab "$VALIDATION/matlab" \
@@ -489,14 +503,17 @@ cmd_layer5() {
 }
 
 cmd_layer6() {
-  local out="$OUTPUT_DIR/layer6/$P_NAME" seeds seed start
+  local out="$OUTPUT_DIR/layer6/$P_NAME" seeds seed start log
   # The C side of a parallel run lives next to the serial one, so both are
   # compared with the same MATLAB seeds.
-  local c_out="$out/c" report="$out/report.md" launch=() note=()
+  local c_out="$out/c" report="$out/report.md" launch=() note=() split=() tag=""
   seeds="${SEED_LIST:-$(seq -s ' ' 1 "$SEEDS")}"
   if [ -n "$NP" ]; then
-    c_out="$out/c-np$NP"
-    report="$out/report-np$NP.md"
+    [ -z "$PARALLEL_FITS" ] || split+=(-pf "$PARALLEL_FITS")
+    [ -z "$SACESS_WORKERS" ] || split+=(-sw "$SACESS_WORKERS")
+    tag="np$NP${PARALLEL_FITS:+-pf$PARALLEL_FITS}${SACESS_WORKERS:+-sw$SACESS_WORKERS}"
+    c_out="$out/c-$tag"
+    report="$out/report-$tag.md"
     # Word-split on purpose: the launcher may carry options.
     read -r -a launch <<<"$MPIRUN"
     launch+=(-n "$NP")
@@ -504,9 +521,8 @@ cmd_layer6() {
   mkdir -p "$c_out" "$out/matlab"
   if [ -n "$NP" ]; then
     # An MPI run takes sacess_cuqdyn.json, a whole configuration, instead of
-    # ess_cuqdyn.json. It gets the budget the serial side runs with, so every
-    # eSS run is given the same number of evaluations on both sides. Under
-    # saCeSS that number is shared by the processes of the run (see README.md).
+    # ess_cuqdyn.json, with the budget of the serial side. SaCeSS shares that
+    # number among the processes of the run (see README.md).
     check_c_files
     [ -f "$P_SACESS" ] || die "$P_NAME: --np needs $P_SACESS, the configuration of an MPI run"
     if [ -z "$P_BUDGET" ]; then
@@ -540,19 +556,21 @@ cmd_layer6() {
         echo "$P_NAME: C seed $seed already done, skipping"
         continue
       fi
-      mkdir -p "$c_out/seed_$seed"
+      # The program creates the directory. An unfinished run may have left one.
+      rm -rf "$c_out/seed_$seed"
+      log="$c_out/seed_$seed.log"
       echo "=== $P_NAME: C seed $seed${NP:+ ($NP processes)} ==="
       # Wall clock per seed, so the two sides can be compared on cost as well
       # as on results. gen_baseline.m writes the same file on its side.
       start=$(date +%s.%N)
       if [ -n "$NP" ]; then
+        # mpirun would read the list of problems from the standard input.
         SACESS_SEED="$seed" "${launch[@]}" "$CLI" solve -c "$P_CUQDYN" -d "$P_DATA" \
-          -o "$c_out/seed_$seed/" >"$c_out/seed_$seed/run.log" 2>&1 ||
-          die "C seed $seed failed - see $c_out/seed_$seed/run.log"
+          -o "$c_out/seed_$seed" ${split[@]+"${split[@]}"} </dev/null >"$log" 2>&1 ||
+          die "C seed $seed failed - see $log"
       else
         SACESS_SEED="$seed" "$CLI" solve -c "$P_CUQDYN" -d "$P_DATA" \
-          -o "$c_out/seed_$seed/" >"$c_out/seed_$seed/run.log" 2>&1 ||
-          die "C seed $seed failed - see $c_out/seed_$seed/run.log"
+          -o "$c_out/seed_$seed" >"$log" 2>&1 || die "C seed $seed failed - see $log"
       fi
       awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN{printf "seconds %.3f\n", b-a}' \
         >"$c_out/seed_$seed/timing.txt"
@@ -570,7 +588,11 @@ cmd_layer6() {
   fi
 
   if [ "$SIDE" = all ] || [ "$SIDE" = report ]; then
-    [ -z "$NP" ] || note=(--c-mpi "$NP" "$P_CUQDYN")
+    if [ -n "$NP" ]; then
+      note=(--c-mpi "$NP" "$P_CUQDYN")
+      # One process for each fit is the sequential eSS too.
+      [ ${#split[@]} = 0 ] || [ "$PARALLEL_FITS" = "$NP" ] || note+=("--c-split=${split[*]}")
+    fi
     "$PYTHON" "$VALIDATION/tools/compare_baseline.py" "$P_NAME" --c-dir "$c_out" \
       --matlab-dir "$out/matlab" --report "$report" ${note[@]+"${note[@]}"}
   fi

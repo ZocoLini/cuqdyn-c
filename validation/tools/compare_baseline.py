@@ -331,6 +331,12 @@ def main():
         metavar=("NP", "SACESS_JSON"),
         help="the C side was the MPI build under NP processes, with this configuration",
     )
+    ap.add_argument(
+        "--c-split",
+        default="",
+        metavar="OPTIONS",
+        help="the -pf and -sw options of that run; without them no fit is SaCeSS",
+    )
     args = ap.parse_args()
 
     mat_root = args.matlab_dir
@@ -339,7 +345,10 @@ def main():
     if args.c_mpi:
         with open(args.c_mpi[1], encoding="utf-8") as f:
             run = json.load(f)["opt_solver"]["run"]
-        mpi = (int(args.c_mpi[0]), int(float(run["stopping_criteria"]["maxevaluation"])))
+        mpi = (
+            int(args.c_mpi[0]),
+            int(float(run["stopping_criteria"]["maxevaluation"])),
+        )
 
     mat_seeds = load_matlab_seeds(mat_root)
     c_seeds = load_c_seeds(c_root)
@@ -360,11 +369,14 @@ def main():
     if mpi is not None:
         lines += [
             f"The C side is the MPI build under {mpi[0]} processes with "
-            f"{rel(args.c_mpi[1])}. The full-data fit runs on all of them and "
-            "each group of leave-one-out refits on its share: saCeSS "
-            f"({mpi[1]} evaluations per run, shared by its processes) on more "
-            "than two processes, the "
-            "sequential eSS with the same options on fewer.",
+            f"{rel(args.c_mpi[1])}. "
+            + (
+                f"Its processes are split with {args.c_split}: every fit is SaCeSS, "
+                f"and its processes share {mpi[1]} evaluations."
+                if args.c_split
+                else "Every fit is the sequential eSS, and the leave-one-out refits "
+                "run in parallel."
+            ),
             "",
         ]
     lines += [
