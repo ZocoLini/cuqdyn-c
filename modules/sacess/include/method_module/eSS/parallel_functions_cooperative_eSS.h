@@ -1,5 +1,7 @@
 #ifdef MPI
 
+void finishcooperativemessages(void *);
+
 void asynchronousstoppingcriteriaessmaster_(void *, int *, long *, double *, double *, double *, int *);
 void asynchronousstoppingcriteriaessslave_(void *, int *, long *, double *, double *, double *, int *);
 
@@ -47,7 +49,7 @@ void setcountstopsvaressmaster_(void *, int *, int *);
 
 void migrationsynchcooperativesentcess_(void *,int *, double *, double *, int *, int *);
 
-void masterupdatesolutionslaves_( void *, double *, int *, int *, int *, double *,int *, double *, int *, int *  );
+void masterupdatesolutionslaves_(void *, double *, int *, int *, int *);
 
 void returnwindowvalueslave_(void *, double *, int *, int *);
 

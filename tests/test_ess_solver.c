@@ -27,6 +27,24 @@
  */
 #define RANKS_PER_GROUP 4
 
+#ifdef MPI
+// Replaces the MPI function to check that a run leaves no message behind.
+int MPI_Comm_free(MPI_Comm *comm)
+{
+    int pending = 0;
+
+    // The messages of the other ranks may take a moment to show up.
+    PMPI_Barrier(*comm);
+    for (int i = 0; i < 1000 && !pending; ++i)
+    {
+        PMPI_Iprobe(MPI_ANY_SOURCE, MPI_ANY_TAG, *comm, &pending, MPI_STATUS_IGNORE);
+    }
+    assert(!pending);
+
+    return PMPI_Comm_free(comm);
+}
+#endif
+
 typedef struct
 {
     const char *model;
