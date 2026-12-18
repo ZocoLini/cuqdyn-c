@@ -24,7 +24,8 @@ static void capture_stderr(void (*fn)(void), char *out, size_t out_len)
     assert(dup2(saved, STDERR_FILENO) >= 0);
     close(saved);
 
-    rewind(tmp);
+    const int sought = fseek(tmp, 0, SEEK_SET);
+    assert(sought == 0);
     const size_t n = fread(out, 1, out_len - 1, tmp);
     out[n] = '\0';
     fclose(tmp);
