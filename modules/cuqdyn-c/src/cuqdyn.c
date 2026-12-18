@@ -2,6 +2,7 @@
 
 #include <data_reader.h>
 #include <ess_solver.h>
+#include <input/sacess_conf.h>
 #include <math.h>
 #include <nvector/nvector_serial.h>
 #include <stdbool.h>
@@ -217,11 +218,23 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
     const bool runs_refits = sacess || is_leader;
     const EssComm full_fit_comm = sacess ? MPI_COMM_WORLD : MPI_COMM_SELF;
     const EssComm refit_comm = sacess ? group_comm : MPI_COMM_SELF;
+
+    // With output 1 each group writes its sacess files in its own folder, or the groups would mix them.
+    char refit_dir[4096];
+    if (sacess_conf->output == 1 && groups.n_groups > 1)
+    {
+        snprintf(refit_dir, sizeof(refit_dir), "%s/group%ld", output_file, groups.group);
+    }
+    else
+    {
+        snprintf(refit_dir, sizeof(refit_dir), "%s", output_file);
+    }
 #else
     const bool runs_full_fit = true;
     const bool runs_refits = true;
     const EssComm full_fit_comm = ESS_COMM_WORLD;
     const EssComm refit_comm = ESS_COMM_WORLD;
+    const char *refit_dir = output_file;
     const int is_leader = 1;
     const long iterations = m - 1;
     const long start_index = 1;
@@ -270,7 +283,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 
         N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
 
-        N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
+        N_Vector predicted_params = execute_ess_solver(sacess_conf, refit_dir, texp, yexp, tmp_initial_condition,
                                                        initial_params, data.observed_idx, refit_comm);
 
         // Only the leader of a group hands the refit on.

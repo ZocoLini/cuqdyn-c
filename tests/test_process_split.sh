@@ -70,6 +70,12 @@ if grep -qF "[sacess]" "$TMP/log"; then
 fi
 expect "$FOUR" "$TMP/auto.json" -pf 4
 cmp "$TMP/four.txt" "$TMP/out$RUN/cuqdyn-results.txt" || fail "-pf 4 does not give the same results"
+# With output 1 every group writes its sacess files in its own folder
+sed 's/"output": 0/"output": 1/' "$TMP/auto.json" >"$TMP/output.json"
+expect "$FOUR" "$TMP/output.json" -pf 4
+for g in 0 1 2 3; do
+  [ -s "$TMP/out$RUN/group$g/sacess/convergence_id0.csv" ] || fail "group $g has no sacess files of its own"
+done
 expect "$ONE" "$TMP/auto.json" -sw 3
 expect "$ONE" "$TMP/auto.json" --parallel-fits 1
 expect "$ONE" "$TMP/split.json"
