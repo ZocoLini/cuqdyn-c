@@ -81,7 +81,10 @@ endif()
 
 # test_sacess_log checks the log output of the build it is in, so it sees the
 # same switch as sacess.
-target_compile_definitions(test_sacess_log PRIVATE $<$<CONFIG:Debug>:SACESS_LOG_ENABLED>)
+target_compile_definitions(
+    test_sacess_log
+    PRIVATE $<$<CONFIG:Debug>:SACESS_LOG_ENABLED>
+)
 
 add_test(
     NAME test_module_version
