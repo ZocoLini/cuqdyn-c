@@ -547,7 +547,9 @@ def convert_sacess(path, raw, p_count):
     if solver_name == "SaCeSS":
         # Each worker now gets this budget; in XML it was split among the processes.
         stop_items[0] = ("maxeval_worker", stop_items[0][1])
-        sys.stderr.write("note: maxeval_worker is per worker; the XML maxevaluation was the total\n")
+        sys.stderr.write(
+            "note: maxeval_worker is per worker; the XML maxevaluation was the total\n"
+        )
 
     uo = child(method, "user_options")
     if uo is not None:
