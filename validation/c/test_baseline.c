@@ -149,14 +149,15 @@ static double diff_rel(const Diff *d) { return d->max_abs / (d->scale > 1e-300 ?
 
 /* ------------------------------------------------------------- layer 2 -- */
 
-/* The initial condition of the pipeline: the configuration's y0, else the first data row. */
-static N_Vector initial_condition(const CuqdynData *data, const CuqdynConf *conf)
+/* The initial condition of the cost, as cuqdyn_algo: problem.y0 if asked for, else the first data row. */
+static N_Vector estimation_condition(const CuqdynData *data, const CuqdynConf *conf)
 {
-    const long n = conf->y0.len > 0 ? (long) conf->y0.len : NV_LENGTH_S(data->initial_values);
+    const int from_y0 = conf->estimation_initial_condition == ESTIMATION_IC_Y0;
+    const long n = NV_LENGTH_S(data->initial_values);
     N_Vector y0 = New_Serial(n);
     for (long i = 0; i < n; ++i)
     {
-        NV_Ith_S(y0, i) = conf->y0.len > 0 ? conf->y0.array[i] : NV_Ith_S(data->initial_values, i);
+        NV_Ith_S(y0, i) = from_y0 ? conf->y0.array[i] : NV_Ith_S(data->initial_values, i);
     }
     return y0;
 }
@@ -192,7 +193,7 @@ static void run_layer2(const char *ref, const CuqdynData *data, const CuqdynConf
     }
 
     /* --- trajectory --- */
-    N_Vector y0 = initial_condition(data, conf);
+    N_Vector y0 = estimation_condition(data, conf);
     TransposedStates got = solve_ode(theta, y0, t0, data->times, NULL);
     if (got == NULL)
     {
@@ -476,8 +477,12 @@ static void run_layer4(const char *ref, const CuqdynData *data, const CuqdynConf
     UqBands fim = {0};
     UqBands hybrid = {0};
 
-    if (delta_method_bands(theta_hat, data->initial_values, t0, data->times, media_tot, data->observed_data,
-                           data->observed_idx, n_obs, loo_params, q_low, q_up, &fim, &hybrid) != 0)
+    N_Vector fit_y0 = estimation_condition(data, conf);
+    const int delta_failed =
+            delta_method_bands(theta_hat, fit_y0, data->initial_values, t0, data->times, media_tot, data->observed_data,
+                               data->observed_idx, n_obs, loo_params, q_low, q_up, &fim, &hybrid) != 0;
+    N_VDestroy(fit_y0);
+    if (delta_failed)
     {
         printf("  %-28s delta_method_bands failed  **FAIL**\n", "delta bands");
         g_checks++;

@@ -106,8 +106,9 @@ def main(argv):
     out.append(f"n_params {n_params}")
     out.append(f"m {len(data)}")
     out.append("times " + fmt(row[0] for row in data))
-    # The configuration's y0 when it has one, as the CLI.
-    out.append("y0 " + fmt(problem.get("y0") or data[0][1:]))
+    # The initial condition of the cost, as the CLI; predictions use the first data row.
+    from_y0 = options.get("estimation_initial_condition", "data") == "y0"
+    out.append("y0 " + fmt(problem["y0"] if from_y0 else data[0][1:]))
     out.append("observed_idx " + " ".join(str(j) for j in observed))  # 1-based
 
     cost = options.get("cost", {})

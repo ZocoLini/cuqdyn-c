@@ -87,12 +87,13 @@ int main(int argc, char *argv[])
     const long m = NV_LENGTH_S(data.times);
     N_Vector theta = New_Serial(n_params);
 
-    /* The initial condition of the pipeline: the configuration's y0, else the first data row. */
-    const long n_y0 = conf->y0.len > 0 ? (long) conf->y0.len : NV_LENGTH_S(data.initial_values);
+    /* The initial condition of the cost, as cuqdyn_algo: problem.y0 if asked for, else the first data row. */
+    const int from_y0 = conf->estimation_initial_condition == ESTIMATION_IC_Y0;
+    const long n_y0 = NV_LENGTH_S(data.initial_values);
     N_Vector y0 = New_Serial(n_y0);
     for (long i = 0; i < n_y0; ++i)
     {
-        NV_Ith_S(y0, i) = conf->y0.len > 0 ? conf->y0.array[i] : NV_Ith_S(data.initial_values, i);
+        NV_Ith_S(y0, i) = from_y0 ? conf->y0.array[i] : NV_Ith_S(data.initial_values, i);
     }
 
     long failures = 0;

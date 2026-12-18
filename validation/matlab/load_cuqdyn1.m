@@ -217,5 +217,4 @@ add('maxeval (the script''s)', st.maxeval, d.opts.maxeval, tol, true);
 ok = strcmpi(char(st.residual_model), 'none');
 checks(end + 1) = struct('field', 'residual_model', 'ok', ok, 'warning', false, ...
     'report', {{'residual_model', char(st.residual_model), 'none'}});
-add('y0 of the bands (the data row)', st.y0, pb.y0_data, tol, true);
 end
