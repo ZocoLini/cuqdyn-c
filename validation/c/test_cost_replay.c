@@ -87,6 +87,14 @@ int main(int argc, char *argv[])
     const long m = NV_LENGTH_S(data.times);
     N_Vector theta = New_Serial(n_params);
 
+    /* The initial condition of the pipeline: the configuration's y0, else the first data row. */
+    const long n_y0 = conf->y0.len > 0 ? (long) conf->y0.len : NV_LENGTH_S(data.initial_values);
+    N_Vector y0 = New_Serial(n_y0);
+    for (long i = 0; i < n_y0; ++i)
+    {
+        NV_Ith_S(y0, i) = conf->y0.len > 0 ? conf->y0.array[i] : NV_Ith_S(data.initial_values, i);
+    }
+
     long failures = 0;
     long solver_failures = 0;
     double max_rel = 0.0;
@@ -114,7 +122,7 @@ int main(int argc, char *argv[])
 
         /* The C cost, assembled from the same primitives obj_func uses:
          * integrate every state, keep the observed rows, weight, square, sum. */
-        TransposedStates states = solve_ode(theta, data.initial_values, t0, data.times, NULL);
+        TransposedStates states = solve_ode(theta, y0, t0, data.times, NULL);
         if (states == NULL)
         {
             /* MATLAB integrated this point and CVODES could not: that IS a
@@ -155,6 +163,7 @@ int main(int argc, char *argv[])
     }
     fclose(f);
     N_VDestroy(theta);
+    N_VDestroy(y0);
 
     printf("cost replay: %ld evaluations, %ld beyond rel_tol=%.1e (%ld CVODES failures)\n", n_evals, failures, rel_tol,
            solver_failures);

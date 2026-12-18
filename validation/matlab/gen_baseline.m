@@ -82,7 +82,7 @@ if any(ismember(layers, [2 4]))
     if ~exist(refdir, 'dir'), mkdir(refdir); end
     add('meta', kv_text({ ...
         'model', name; ...
-        'matlab_definition', ['define_problem_' pb.matlab_name]; ...
+        'matlab_definition', pb.matlab_definition; ...
         'alp', pb.alp; ...
         'nstates', pb.nstates; ...
         'n_params', pb.n_params; ...
@@ -107,8 +107,7 @@ if ismember(2, layers)
     theta = pb.true_params(:);
     add('theta_fixed', matrix_text(theta));
 
-    sol = ODE_solve(y0, times, theta.', pb.dynamics, ode_opts);
-    traj = sol(:, 2:end);
+    traj = trajectory(pb, theta.');
     add('traj', matrix_text(traj));
 
     % Complex-step sensitivities, verbatim from fast_compute_hybrid_uncertainty.
@@ -118,8 +117,7 @@ if ismember(2, layers)
     for k = 1:pb.n_params
         p_c = theta.';
         p_c(k) = p_c(k) + 1i * h;
-        y_c = ODE_solve(y0, times, p_c, pb.dynamics, ode_opts);
-        Sk = imag(y_c(:, 2:end)) / h;
+        Sk = imag(trajectory(pb, p_c)) / h;
         body = [body, rows_text(Sk)]; %#ok<AGROW>
     end
     add('sens', body);
@@ -128,7 +126,7 @@ end
 
 %% ------------------------------------------------------------- layer 4 --
 if ismember(4, layers)
-    fprintf('=== Layer 4: one seeded CUQDyn1_Plus run (this calls MEIGO) ===\n');
+    fprintf('=== Layer 4: one seeded run of the reference (this calls MEIGO) ===\n');
 
     seed = 20260819;
     rng(seed, 'twister');
@@ -137,10 +135,7 @@ if ismember(4, layers)
     resultDir = fullfile(refdir, 'matlab_run', name);
     if ~exist(resultDir, 'dir'), mkdir(resultDir); end
 
-    res = CUQDyn1_Plus(pb.cost, pb.dynamics, pb.nstates, pb.n_params, ...
-        pb.guess_params, pb.lb_params, pb.ub_params, pb.alp, ...
-        times, pb.all_state_data, y0, observed_data, observed_idx, ...
-        resultDir, meigo_opts);
+    res = run_reference(pb, resultDir);
 
     add('theta_hat', matrix_text(res.parameters_init(:)));
     add('loo_params', matrix_text(res.loo_params));
@@ -148,8 +143,11 @@ if ismember(4, layers)
     add('media_tot', matrix_text(res.media_tot));
     add('q_low', matrix_text(res.UQ_lower));
     add('q_up', matrix_text(res.UQ_upper));
-    add('cov_p', matrix_text(res.Cov_p));
-    add('std_y', matrix_text(res.std_y));
+    % No covariance when every state is observed (CUQDyn1.m).
+    if ~isempty(res.Cov_p)
+        add('cov_p', matrix_text(res.Cov_p));
+        add('std_y', matrix_text(res.std_y));
+    end
     add('observed_data', matrix_text(observed_data));
 
     % media_matrix is m x nstates x (m-1): "m-1 m nstates", then flat blocks.
@@ -160,10 +158,14 @@ if ismember(4, layers)
     add('media_matrix', body);
 
     % sigma2 as fast_compute_hybrid_uncertainty computes it (1 for known sigma).
-    res_full = observed_data - res.media_tot(:, observed_idx);
-    wres = cuqdyn_weight_residuals(res_full, opts.cost);
-    sigma2 = cuqdyn_residual_variance(wres, pb.n_params, opts.cost);
-    add('meta4', kv_text({'seed', seed; 'sigma2', sigma2}));
+    if strcmp(pb.kind, 'cuqdyn1')
+        add('meta4', kv_text({'seed', seed}));
+    else
+        res_full = observed_data - res.media_tot(:, observed_idx);
+        wres = cuqdyn_weight_residuals(res_full, opts.cost);
+        sigma2 = cuqdyn_residual_variance(wres, pb.n_params, opts.cost);
+        add('meta4', kv_text({'seed', seed; 'sigma2', sigma2}));
+    end
 
     fprintf('Layer 4 done\n');
 end
@@ -201,10 +203,7 @@ if ismember(6, layers)
         % Wall clock per seed, so the two sides can be compared on cost as well
         % as on results. The C side writes the same file.
         tseed = tic;
-        res = CUQDyn1_Plus(pb.cost, pb.dynamics, pb.nstates, pb.n_params, ...
-            pb.guess_params, pb.lb_params, pb.ub_params, pb.alp, ...
-            times, pb.all_state_data, y0, observed_data, observed_idx, ...
-            resultDir, meigo_opts);
+        res = run_reference(pb, resultDir);
         elapsed = toc(tseed);
 
         fid = fopen(fullfile(sdir, 'timing.txt'), 'w');
@@ -224,6 +223,28 @@ fprintf('\ngen_baseline: %s done\n', name);
 end
 
 %% ---------------------------------------------------------------- local --
+
+function res = run_reference(pb, resultDir)
+% One full run of the MATLAB reference, seeded by the caller.
+if strcmp(pb.kind, 'cuqdyn1')
+    res = cuqdyn1_pipeline(pb);
+else
+    res = CUQDyn1_Plus(pb.cost, pb.dynamics, pb.nstates, pb.n_params, ...
+        pb.guess_params, pb.lb_params, pb.ub_params, pb.alp, ...
+        pb.times, pb.all_state_data, pb.y0, pb.observed_data, pb.observed_idx, ...
+        resultDir, pb.meigo_opts);
+end
+end
+
+function Y = trajectory(pb, theta)
+% The states at the data times, from pb.y0, at the tolerances of the run.
+if strcmp(pb.kind, 'cuqdyn1')
+    [~, Y] = pb.integrate(pb.y0, pb.times, theta);
+else
+    sol = ODE_solve(pb.y0, pb.times, theta, pb.dynamics, pb.ode_opts);
+    Y = sol(:, 2:end);
+end
+end
 
 function t = rows_text(M)
 % The rows of M, "%.17g " per value, one line per row.

@@ -14,8 +14,7 @@
 #   report        gather every report under --output_dir into REPORT.md
 #
 # The problem, as the directory that defines it on each side
-#   --problem=lv2|ap|sir|nfkb|lc2|lc3|all   the presets (default: all); see PRESETS
-#                        below
+#   --problem=NAME[,NAME]|all   the presets (default: all); see PRESETS below
 #   --c_problem=DIR      the C side: ess_cuqdyn.json and data.txt (and
 #                        sacess_cuqdyn.json for --np), the layout of
 #                        example-files/<x>/ (relative to --c_repo)
@@ -29,6 +28,8 @@
 #   --c_repo=DIR         REQUIRED: where cuqdyn-c is installed (the repository)
 #   --matlab_repo=DIR    REQUIRED by references and layers 5 and 6: where
 #                        CUQDyn1_Plus is installed
+#   --cuqdyn_repo=DIR    the same for the presets whose reference is CUQDyn1.m:
+#                        where the Matlab/ examples of the original CUQDyn are
 #   --meigo=DIR          MEIGO64 (default: $MEIGO64_PATH, then
 #                        <c_repo>/CUQDyn/Matlab/MEIGO64-master)
 #   --matlab=EXE         MATLAB executable (default: matlab on PATH)
@@ -85,20 +86,24 @@ set -euo pipefail
 
 VALIDATION="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# The partially observed problems of CUQDyn1_Plus: name, the C side relative to
-# --c_repo, the MATLAB side relative to --matlab_repo, the eSS budget of the
-# MATLAB runs the references were frozen with (the [meta] maxeval of
-# references/<name>.txt), and the define_problem_<X>.m to take when the MATLAB
-# directory holds several ("-" when it holds one). An example may carry another
-# budget (sir has the 1000 of the MATLAB example script), so each preset sets
-# its own.
+# The problems: name, the C side relative to --c_repo, the MATLAB side, the eSS
+# budget of the MATLAB runs the references were frozen with (the [meta] maxeval
+# of references/<name>.txt), the define_problem_<X>.m to take when the MATLAB
+# directory holds several ("-" when it holds one), and the reference: plus, a
+# CUQDyn1_Plus problem relative to --matlab_repo (the partially observed ones),
+# or cuqdyn1, a CUQDyn1.m example of the original CUQDyn relative to
+# --cuqdyn_repo (the fully observed ones). An example may carry another budget
+# (sir has the 1000 of the MATLAB example script), so each preset sets its own.
 PRESETS='
-lv2   example-files/lotka-volterra-partobs   EXAMPLES/LV             20000  -
-ap    example-files/alpha-pinene-partobs     EXAMPLES/AP             10000  -
-sir   example-files/sir-partobs              EXAMPLES/SIR            20000  -
-nfkb  example-files/nfkb-partobs             EXAMPLES/NFKB           20000  -
-lc2   example-files/linear-cascade-partobs   EXAMPLES/LinearCascade  1000   LinearCascade
-lc3   example-files/linear-cascade3-partobs  EXAMPLES/LinearCascade  2100   LinearCascade3
+lv2       example-files/lotka-volterra-partobs   EXAMPLES/LV             20000  -               plus
+ap        example-files/alpha-pinene-partobs     EXAMPLES/AP             10000  -               plus
+sir       example-files/sir-partobs              EXAMPLES/SIR            20000  -               plus
+nfkb      example-files/nfkb-partobs             EXAMPLES/NFKB           20000  -               plus
+lc2       example-files/linear-cascade-partobs   EXAMPLES/LinearCascade  1000   LinearCascade   plus
+lc3       example-files/linear-cascade3-partobs  EXAMPLES/LinearCascade  2100   LinearCascade3  plus
+lv-full   example-files/lotka-volterra           Lotka-Volterra          3000   -               cuqdyn1
+ap-full   example-files/alpha-pinene             Alpha-pinene            3000   -               cuqdyn1
+logistic  example-files/logistic                 Logistic                3000   -               cuqdyn1
 '
 SELF="$VALIDATION/run_validation.sh"
 
@@ -132,6 +137,7 @@ fi
 
 C_REPO=""
 MATLAB_REPO=""
+CUQDYN_REPO=""
 MEIGO=""
 MATLAB_EXE=""
 MATLAB_MODULE=""
@@ -163,6 +169,7 @@ for arg in "$@"; do
   case "$arg" in
   --c_repo=*) C_REPO="$(cd "${arg#*=}" 2>/dev/null && pwd)" || die "--c_repo: no such directory: ${arg#*=}" ;;
   --matlab_repo=*) MATLAB_REPO="${arg#*=}" ;;
+  --cuqdyn_repo=*) CUQDYN_REPO="${arg#*=}" ;;
   --meigo=*) MEIGO="${arg#*=}" ;;
   --matlab=*) MATLAB_EXE="${arg#*=}" ;;
   --matlab_module=*) MATLAB_MODULE="${arg#*=}" ;;
@@ -228,6 +235,7 @@ if [ -n "$PROBLEM" ] && [ "$PROBLEM" != all ]; then
   done
 fi
 [ -z "$MATLAB_REPO" ] || MATLAB_REPO="$(abspath "$MATLAB_REPO")"
+[ -z "$CUQDYN_REPO" ] || CUQDYN_REPO="$(abspath "$CUQDYN_REPO")"
 if [ -z "$MEIGO" ]; then
   MEIGO="${MEIGO64_PATH:-$C_REPO/CUQDyn/Matlab/MEIGO64-master}"
 fi
@@ -290,9 +298,9 @@ free_port() {
 }
 
 # A problem is a directory on each side. select_problem takes a preset line
-# ("name c_dir matlab_dir budget matlab_name") or the command-line options and
-# fills six values, the paths absolute.
-P_NAME="" P_CUQDYN="" P_DATA="" P_MATLAB="" P_MATLAB_NAME="" P_BUDGET="" P_SACESS=""
+# ("name c_dir matlab_dir budget matlab_name reference") or the command-line
+# options and fills these values, the paths absolute.
+P_NAME="" P_CUQDYN="" P_DATA="" P_MATLAB="" P_MATLAB_NAME="" P_BUDGET="" P_SACESS="" P_KIND=""
 
 under_repo() {
   # under_repo <repo> <path>: absolute as given, otherwise relative to the repo
@@ -303,8 +311,8 @@ under_repo() {
 }
 
 select_problem() {
-  local name c_dir matlab_dir budget matlab_name
-  read -r name c_dir matlab_dir budget matlab_name <<<"$1"
+  local name c_dir matlab_dir budget matlab_name reference base
+  read -r name c_dir matlab_dir budget matlab_name reference <<<"$1"
   if [ -z "$name" ]; then
     [ -n "$C_PROBLEM" ] || die "the C side needs --c_problem=DIR (or --problem=<preset>)"
     c_dir="$(under_repo "$C_REPO" "${C_PROBLEM%/}")"
@@ -324,9 +332,12 @@ select_problem() {
   P_SACESS="$c_dir/sacess_cuqdyn.json"
   # --budget wins over the preset's; with neither, the configuration's stands.
   P_BUDGET="${BUDGET:-$budget}"
+  P_KIND="${reference:-plus}"
+  base="$MATLAB_REPO"
+  [ "$P_KIND" = plus ] || base="$CUQDYN_REPO"
   P_MATLAB=""
-  if [ -n "$matlab_dir" ] && [ -n "$MATLAB_REPO" ]; then
-    P_MATLAB="$(under_repo "$MATLAB_REPO" "$matlab_dir")"
+  if [ -n "$matlab_dir" ] && [ -n "$base" ]; then
+    P_MATLAB="$(under_repo "$base" "$matlab_dir")"
   elif [ -n "$matlab_dir" ]; then
     case "$matlab_dir" in /*) P_MATLAB="$matlab_dir" ;; esac
   fi
@@ -363,6 +374,7 @@ write_settings() {
     >"$tmp.txt" || die "$P_NAME: cannot read the C side of the problem"
   {
     [ -z "$P_MATLAB" ] || echo "matlab_problem $P_MATLAB"
+    echo "matlab_kind $P_KIND"
     [ -z "$P_MATLAB_NAME" ] || echo "matlab_problem_name $P_MATLAB_NAME"
     echo "matlab_repo $MATLAB_REPO"
     echo "meigo $MEIGO"
@@ -395,6 +407,8 @@ write_run_info() {
 }
 
 need_matlab_problem() {
+  [ "$P_KIND" = plus ] || [ -n "$P_MATLAB" ] ||
+    die "$P_NAME: its reference is CUQDyn1.m: --cuqdyn_repo=DIR is required"
   [ -n "$P_MATLAB" ] || die "$P_NAME: the MATLAB side needs --matlab_problem=DIR (relative to --matlab_repo)"
   [ -d "$P_MATLAB" ] || die "$P_NAME: MATLAB problem directory not found: $P_MATLAB"
 }
@@ -710,7 +724,7 @@ cmd_references() {
       "n = check_problem('$out/settings.txt'); exit(min(n, 1))" "$out/check_problem.log" ||
       die "$P_NAME: the two sides differ - see $out/check_problem.log"
     grep -E '^  warning' "$out/check_problem.log" || true
-    echo "=== $P_NAME: layers 2 and 4 (layer 4 is a full CUQDyn1_Plus run) ==="
+    echo "=== $P_NAME: layers 2 and 4 (layer 4 is a full run of the reference) ==="
     run_matlab "$VALIDATION/matlab" "gen_baseline('$out/settings.txt', [2 4])" "$out/layers_2_4.log" ||
       die "gen_baseline failed - see $out/layers_2_4.log"
     echo "=== $P_NAME: layer 3 (one recorded eSS search) ==="

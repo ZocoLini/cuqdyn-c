@@ -26,7 +26,11 @@ end
 if isempty(t), error('meigo_server:connect', 'pipeline_meigo not listening on %d', port); end
 configureTerminator(t, 'LF');
 
-mopts = cuqdyn_fill_meigo_options(pb.meigo_opts, pb.n_params);
+if strcmp(pb.kind, 'cuqdyn1')
+    mopts = pb.meigo_opts;
+else
+    mopts = cuqdyn_fill_meigo_options(pb.meigo_opts, pb.n_params);
+end
 for f = {'cost_opts', 'refit', 'fim', 'parallel'}
     if isfield(mopts, f{1}), mopts = rmfield(mopts, f{1}); end
 end
@@ -34,6 +38,7 @@ problem.x_L = pb.lb_params;
 problem.x_U = pb.ub_params;
 problem.x_0 = pb.guess_params;
 problem.f = @served_cost;
+if strcmp(pb.kind, 'cuqdyn1'), problem.f = cuqdyn1_objective(problem.f); end
 
 trace = zeros(0, pb.n_params + 1);
 while true
@@ -48,7 +53,11 @@ while true
     trace = zeros(0, pb.n_params + 1);
     rng(base_seed + k, 'twister');
     fprintf('launch %d (seed %d)\n', k, base_seed + k);
-    res = MEIGO(problem, mopts, 'ESS');
+    if strcmp(pb.kind, 'cuqdyn1')
+        res = MEIGO(problem, mopts, 'ESS', []);
+    else
+        res = MEIGO(problem, mopts, 'ESS');
+    end
     write_trace(fullfile(trace_dir, sprintf('evals_%d.txt', k)), trace);
     write_trace(fullfile(trace_dir, sprintf('theta_%d.txt', k)), [res.xbest(:).' res.fbest]);
     writeline(t, ['done ' sprintf('%.17g ', res.xbest) sprintf('%.17g', res.fbest)]);

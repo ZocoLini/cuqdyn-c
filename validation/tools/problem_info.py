@@ -106,7 +106,8 @@ def main(argv):
     out.append(f"n_params {n_params}")
     out.append(f"m {len(data)}")
     out.append("times " + fmt(row[0] for row in data))
-    out.append("y0 " + fmt(data[0][1:]))
+    # The configuration's y0 when it has one, as the CLI.
+    out.append("y0 " + fmt(problem.get("y0") or data[0][1:]))
     out.append("observed_idx " + " ".join(str(j) for j in observed))  # 1-based
 
     cost = options.get("cost", {})

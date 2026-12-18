@@ -41,8 +41,12 @@ n_params = pb.n_params;
 opts = pb.opts;
 ode_opts = pb.ode_opts;
 
-meigo_opts = opts.meigo;
-if isfield(meigo_opts, 'refit'), meigo_opts = rmfield(meigo_opts, 'refit'); end
+if strcmp(pb.kind, 'cuqdyn1')
+    meigo_opts = pb.meigo_opts;
+else
+    meigo_opts = opts.meigo;
+    if isfield(meigo_opts, 'refit'), meigo_opts = rmfield(meigo_opts, 'refit'); end
+end
 
 % Recorder around the cost handle. MEIGO passes the extra arguments through
 % to the handle unchanged, so the wrapper keeps the exact same signature.
@@ -50,13 +54,18 @@ global COST_REPLAY_LOG %#ok<GVMIS>
 COST_REPLAY_LOG = zeros(0, n_params + 1);
 
 problem.f = @(x, varargin) recorded_cost(pb.cost, x, varargin{:});
+if strcmp(pb.kind, 'cuqdyn1'), problem.f = cuqdyn1_objective(problem.f); end
 problem.x_L = pb.lb_params;
 problem.x_U = pb.ub_params;
 problem.x_0 = pb.guess_params;
 
 rng(20260828, 'twister');   % the ONLY source of randomness, MATLAB-side
-MEIGO(problem, meigo_opts, 'ESS', pb.times, pb.observed_data, pb.observed_idx, ...
-    pb.dynamics, pb.y0, ode_opts, opts.cost);
+if strcmp(pb.kind, 'cuqdyn1')
+    MEIGO(problem, meigo_opts, 'ESS', pb.times, pb.observed_data);
+else
+    MEIGO(problem, meigo_opts, 'ESS', pb.times, pb.observed_data, pb.observed_idx, ...
+        pb.dynamics, pb.y0, ode_opts, opts.cost);
+end
 
 log_matrix = COST_REPLAY_LOG;
 clear global COST_REPLAY_LOG

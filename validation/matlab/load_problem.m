@@ -31,8 +31,8 @@ function pb = load_problem(settings_file, varargin)
 %                  registers cvodes_solver as the ODE solver)
 %   'LocalSolver'  MEIGO local solver; '' keeps the reference default
 %
-% Replaces the per-model blocks gen_baseline.m, gen_cost_replay.m and the
-% layer-5 problem_def.m used to carry.
+% With "matlab_kind cuqdyn1" in the settings, matlab_problem is a CUQDyn1.m
+% example of the original CUQDyn instead (matlab/load_cuqdyn1.m).
 
 p = inputParser;
 p.addParameter('Solver', 'ode15s', @(s) ischar(s) || isstring(s));
@@ -45,6 +45,10 @@ here = fileparts(mfilename('fullpath'));          % validation/matlab
 repo = fullfile(here, '..', '..');
 
 st = read_settings(settings_file);
+if strcmpi(field_or(st, 'matlab_kind'), 'cuqdyn1')
+    pb = load_cuqdyn1(st, o);
+    return;
+end
 matlab_dir = st.matlab_problem;
 
 matlab_repo = first_nonempty(field_or(st, 'matlab_repo'), fullfile(repo, 'CUQDyn1_Plus'));
@@ -81,8 +85,10 @@ for f = {['define_problem_' X], ['prob_mod_dynamics_' X], ['prob_mod_cost_' X]}
 end
 problem = cuqdyn_validate_problem(feval(['define_problem_' X]));
 
+pb.kind = 'plus';
 pb.exdir = matlab_dir;
 pb.matlab_name = X;
+pb.matlab_definition = ['define_problem_' X];
 pb.problem = problem;
 pb.dynamics = str2func(['prob_mod_dynamics_' X]);
 pb.cost = str2func(['prob_mod_cost_' X]);

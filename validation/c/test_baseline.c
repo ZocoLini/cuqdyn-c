@@ -149,6 +149,18 @@ static double diff_rel(const Diff *d) { return d->max_abs / (d->scale > 1e-300 ?
 
 /* ------------------------------------------------------------- layer 2 -- */
 
+/* The initial condition of the pipeline: the configuration's y0, else the first data row. */
+static N_Vector initial_condition(const CuqdynData *data, const CuqdynConf *conf)
+{
+    const long n = conf->y0.len > 0 ? (long) conf->y0.len : NV_LENGTH_S(data->initial_values);
+    N_Vector y0 = New_Serial(n);
+    for (long i = 0; i < n; ++i)
+    {
+        NV_Ith_S(y0, i) = conf->y0.len > 0 ? conf->y0.array[i] : NV_Ith_S(data->initial_values, i);
+    }
+    return y0;
+}
+
 static void run_layer2(const char *ref, const CuqdynData *data, const CuqdynConf *conf, double tol_traj,
                        double tol_sens)
 {
@@ -180,7 +192,8 @@ static void run_layer2(const char *ref, const CuqdynData *data, const CuqdynConf
     }
 
     /* --- trajectory --- */
-    TransposedStates got = solve_ode(theta, data->initial_values, t0, data->times, NULL);
+    N_Vector y0 = initial_condition(data, conf);
+    TransposedStates got = solve_ode(theta, y0, t0, data->times, NULL);
     if (got == NULL)
     {
         printf("  %-28s solve_ode returned NULL  **FAIL**\n", "trajectory");
@@ -212,7 +225,8 @@ static void run_layer2(const char *ref, const CuqdynData *data, const CuqdynConf
     }
 
     Sensitivities sens = {0};
-    TransposedStates states = solve_ode(theta, data->initial_values, t0, data->times, &sens);
+    TransposedStates states = solve_ode(theta, y0, t0, data->times, &sens);
+    N_VDestroy(y0);
     if (states == NULL)
     {
         printf("  %-28s solve_ode with sensitivities failed  **FAIL**\n", "sensitivities");
@@ -253,7 +267,6 @@ static void run_layer2(const char *ref, const CuqdynData *data, const CuqdynConf
     destroy_sensitivities(sens);
     SUNMatDestroy(traj_exp);
     N_VDestroy(theta);
-    (void) conf;
 }
 
 /* ------------------------------------------------------------- layer 4 -- */
@@ -413,10 +426,17 @@ static void run_layer4(const char *ref, const CuqdynData *data, const CuqdynConf
     expect_shape(q_low_exp, m, n_states, "[q_low]");
     SUNMatrix q_up_exp = read_matrix(ref, "q_up");
     expect_shape(q_up_exp, m, n_states, "[q_up]");
-    SUNMatrix cov_p_exp = read_matrix(ref, "cov_p");
-    expect_shape(cov_p_exp, n_params, n_params, "[cov_p]");
-    SUNMatrix std_y_exp = read_matrix(ref, "std_y"); /* m x nstates */
-    expect_shape(std_y_exp, m, n_states, "[std_y]");
+    /* A reference with no hidden state (CUQDyn1.m) has no covariance. */
+    const int have_cov = section_exists(ref, "cov_p");
+    SUNMatrix cov_p_exp = NULL;
+    SUNMatrix std_y_exp = NULL;
+    if (have_cov)
+    {
+        cov_p_exp = read_matrix(ref, "cov_p");
+        expect_shape(cov_p_exp, n_params, n_params, "[cov_p]");
+        std_y_exp = read_matrix(ref, "std_y"); /* m x nstates */
+        expect_shape(std_y_exp, m, n_states, "[std_y]");
+    }
 
     /* --- replay the UQ stage exactly as cuqdyn_algo does --- */
     SUNMatrix q_low = NewDenseMatrix(m, n_states);
@@ -488,34 +508,37 @@ static void run_layer4(const char *ref, const CuqdynData *data, const CuqdynConf
             report("delta q_up  (hidden)", du.max_abs, diff_rel(&du), tol_delta);
         }
 
-        /* Element-wise cov_p agreement is only meaningful while the FIM is
-         * well conditioned: near singularity the weak directions carry
-         * regularisation artefacts on both sides (see validation/README.md),
-         * which is why tolerances.txt can widen this one independently. The bands
-         * and std_y stay comparable regardless, since weak directions barely
-         * project onto the trajectory. */
-        Diff dc;
-        diff_init(&dc);
-        for (long i = 0; i < n_params; ++i)
+        if (have_cov)
         {
-            for (long j = 0; j < n_params; ++j)
+            /* Element-wise cov_p agreement is only meaningful while the FIM is
+             * well conditioned: near singularity the weak directions carry
+             * regularisation artefacts on both sides (see validation/README.md),
+             * which is why tolerances.txt can widen this one independently. The bands
+             * and std_y stay comparable regardless, since weak directions barely
+             * project onto the trajectory. */
+            Diff dc;
+            diff_init(&dc);
+            for (long i = 0; i < n_params; ++i)
             {
-                diff_add(&dc, SM_ELEMENT_D(fim.cov_p, i, j), SM_ELEMENT_D(cov_p_exp, i, j));
+                for (long j = 0; j < n_params; ++j)
+                {
+                    diff_add(&dc, SM_ELEMENT_D(fim.cov_p, i, j), SM_ELEMENT_D(cov_p_exp, i, j));
+                }
             }
-        }
-        report("cov_p", dc.max_abs, diff_rel(&dc), tol_covp);
+            report("cov_p", dc.max_abs, diff_rel(&dc), tol_covp);
 
-        Diff ds;
-        diff_init(&ds);
-        for (long i = 0; i < m; ++i)
-        {
-            for (long j = 0; j < n_states; ++j)
+            Diff ds;
+            diff_init(&ds);
+            for (long i = 0; i < m; ++i)
             {
-                /* C std_y is n_states x m (transposed), MATLAB m x nstates */
-                diff_add(&ds, SM_ELEMENT_D(fim.std_y, j, i), SM_ELEMENT_D(std_y_exp, i, j));
+                for (long j = 0; j < n_states; ++j)
+                {
+                    /* C std_y is n_states x m (transposed), MATLAB m x nstates */
+                    diff_add(&ds, SM_ELEMENT_D(fim.std_y, j, i), SM_ELEMENT_D(std_y_exp, i, j));
+                }
             }
+            report("std_y", ds.max_abs, diff_rel(&ds), tol_delta);
         }
-        report("std_y", ds.max_abs, diff_rel(&ds), tol_delta);
     }
 
     destroy_uq_bands(&fim);
@@ -524,8 +547,11 @@ static void run_layer4(const char *ref, const CuqdynData *data, const CuqdynConf
     SUNMatDestroy(q_up);
     SUNMatDestroy(q_low_exp);
     SUNMatDestroy(q_up_exp);
-    SUNMatDestroy(cov_p_exp);
-    SUNMatDestroy(std_y_exp);
+    if (have_cov)
+    {
+        SUNMatDestroy(cov_p_exp);
+        SUNMatDestroy(std_y_exp);
+    }
     SUNMatDestroy(media_tot);
     destroy_matrix_array(media_matrix);
     SUNMatDestroy(resid_loo);

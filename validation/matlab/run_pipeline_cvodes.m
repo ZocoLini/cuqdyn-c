@@ -11,6 +11,23 @@ pb = layer5_problem(settings_file);
 model = pb.name;
 if ~exist(out_dir, 'dir'), mkdir(out_dir); end
 
+if strcmp(pb.kind, 'cuqdyn1')
+    res = cuqdyn1_pipeline(pb, 'BaseSeed', base_seed, 'TraceDir', out_dir);
+    write_matrix(fullfile(out_dir, 'theta_hat.txt'), res.parameters_init(:));
+    write_matrix(fullfile(out_dir, 'params_median.txt'), median(res.loo_params, 1).');
+    write_matrix(fullfile(out_dir, 'loo_params.txt'), res.loo_params);
+    write_matrix(fullfile(out_dir, 'resid_loo.txt'), res.resid_loo);
+    write_matrix(fullfile(out_dir, 'media_tot.txt'), res.media_tot);
+    write_matrix(fullfile(out_dir, 'q_low.txt'), res.UQ_lower);
+    write_matrix(fullfile(out_dir, 'q_up.txt'), res.UQ_upper);
+    fid = fopen(fullfile(out_dir, 'meta.txt'), 'w');
+    fprintf(fid, 'model %s\nbase_seed %d\nmaxeval %d\nmatlab_version %s\n', ...
+        model, base_seed, pb.maxeval, version);
+    fclose(fid);
+    fprintf('run_pipeline_cvodes: %s written to %s\n', model, out_dir);
+    return;
+end
+
 ens = loo_ensemble_seeded(pb, base_seed, out_dir);
 [UQ_lower, UQ_upper, Cov_p, std_y, fimDiagnostics] = uq_cvodes( ...
     ens.media_tot, pb.observed_data, pb.observed_idx, pb.y0, pb.times, ens.parameters_init, ...

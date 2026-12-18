@@ -237,7 +237,10 @@ def main():
             ),
             ("q_up", variety(c, "Q_up"), read_matrix(os.path.join(m_dir, "q_up.txt"))),
         ]
-        if "CovP_fim" in c or "CovP" in c:
+        # A reference with no hidden state (CUQDyn1.m) has no covariance.
+        if ("CovP_fim" in c or "CovP" in c) and os.path.exists(
+            os.path.join(m_dir, "cov_p.txt")
+        ):
             pairs.append(
                 (
                     "cov_p",
@@ -245,7 +248,9 @@ def main():
                     read_matrix(os.path.join(m_dir, "cov_p.txt")),
                 )
             )
-        if "StdY_fim" in c or "StdY" in c:
+        if ("StdY_fim" in c or "StdY" in c) and os.path.exists(
+            os.path.join(m_dir, "std_y.txt")
+        ):
             pairs.append(
                 (
                     "std_y",
