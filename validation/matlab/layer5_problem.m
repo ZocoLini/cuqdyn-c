@@ -10,13 +10,15 @@ function pb = layer5_problem(settings_file)
 %     a 1e-10 disagreement between the two CVODES costs becomes a slow drift of
 %     theta that no eSS decision ever took; dhc only compares costs, so the two
 %     sides can part only on a discrete decision.
-%     CUQDYN_L5_LOCAL_SOLVER=lsqnonlin restores the reference setting.
+%     CUQDYN_L5_LOCAL_SOLVER names another one; "reference" keeps the local
+%     solver of the MATLAB reference (lsqnonlin for CUQDyn1_Plus).
 
 here = fileparts(mfilename('fullpath'));
 addpath(here);
 
 local_solver = getenv('CUQDYN_L5_LOCAL_SOLVER');
 if isempty(local_solver), local_solver = 'dhc'; end
+if strcmpi(local_solver, 'reference'), local_solver = ''; end
 
 pb = load_problem(settings_file, 'Solver', 'cvodes', 'LocalSolver', local_solver);
 if ~pb.has_meigo
