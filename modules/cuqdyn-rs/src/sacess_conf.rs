@@ -99,7 +99,7 @@ pub fn build(conf: &CuqdynConfigRs) -> (SacessConfC, SacessConfStorage) {
         output: *run.output(),
         verbose: *run.verbose(),
         local_search: c_int::from(lo.is_some()),
-        maxevaluation: *sc.maxevaluation(),
+        maxevaluation: sc.budget(),
         maxtime: *sc.maxtime(),
         vtr: *sc.vtr(),
 

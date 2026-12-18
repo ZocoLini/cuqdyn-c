@@ -10,7 +10,7 @@
         <stopping_criteria>
             <!-- five times the serial budget (1e4, n_params * 2000 as
                  run_AP_CUQDyn1Plus_partobs_example.m), as #23 sets for saCeSS -->
-            <maxevaluation>50000</maxevaluation>
+            <maxevaluation>1e4</maxevaluation>
             <maxtime>1e10</maxtime>
             <vtr>0</vtr>
         </stopping_criteria>

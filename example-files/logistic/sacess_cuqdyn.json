@@ -1,7 +1,7 @@
 {
   "problem": {
     "name": "logistic",
-    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI. Each worker does the evaluations of the eSS.",
     "ode_expr": ["p0 * y0 * (1 - y0 / p1)"],
     "cvodes_tolerances": {
       "rtol": 1e-8,
@@ -27,7 +27,7 @@
       "output": 0,
       "verbose": 1,
       "stopping_criteria": {
-        "maxevaluation": 15000,
+        "maxeval_worker": 3000,
         "maxtime": 1e10
       }
     },

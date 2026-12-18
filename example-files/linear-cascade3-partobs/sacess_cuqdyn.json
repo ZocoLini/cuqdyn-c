@@ -1,7 +1,7 @@
 {
   "problem": {
     "name": "linear-cascade3-partobs",
-    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI. Each worker does the evaluations of the eSS.",
     "ode_expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1", "p1 * y1 - p2 * y2"],
     "cvodes_tolerances": {
       "rtol": 1e-7,
@@ -29,7 +29,7 @@
       "output": 0,
       "verbose": 1,
       "stopping_criteria": {
-        "maxevaluation": 10500,
+        "maxeval_worker": 2100,
         "maxtime": 1e10
       }
     },

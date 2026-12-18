@@ -763,7 +763,7 @@ void asynchronousstoppingcriteriawithrestartess_(void *exp, int *stop, long *eva
     
                
         if (*stop < 1) {
-            if ( *evaluation_local * exp1[0].execution.NPROC >= exp1[0].execution.maxfunevals) {
+            if ( *evaluation_local >= exp1[0].execution.maxfunevals) {
                 *stop = 2;
             } else if ((*best < exp1[0].execution.ftarget)
                     || (exp1[0].execution.stuckcount > exp1[0].execution.stuckcond_lowVar && 
@@ -790,7 +790,7 @@ void asynchronousstoppingcriteriaess_(void *exp, int *stop, long *evaluation_loc
     
     if (*stop < 1) {
 
-        if (*evaluation_local * exp1[0].execution.NPROC >= exp1[0].execution.maxfunevals) {
+        if (*evaluation_local >= exp1[0].execution.maxfunevals) {
             *stop = 1; 
         }
         else if (*cputime >= *maxtime) {
@@ -822,7 +822,7 @@ void asynchronousstoppingcriteriaessmaster_(void *exp, int *stop, long *evaluati
 
     if (*stop < 1) {
 
-        if (*evaluation_local * exp1[0].execution.NPROC >= exp1[0].execution.maxfunevals) {
+        if (*evaluation_local >= exp1[0].execution.maxfunevals) {
             *stop = 1;
         }
         else if (*cputime >= *maxtime) {
@@ -852,7 +852,7 @@ void asynchronousstoppingcriteriaessslave_(void *exp, int *stop, long *evaluatio
 
     if (*stop < 1) {
 
-        if (*evaluation_local * exp1[0].execution.NPROC >= exp1[0].execution.maxfunevals) {
+        if (*evaluation_local >= exp1[0].execution.maxfunevals) {
             *stop = 1;
         }
         else if (*cputime >= *maxtime) {
@@ -879,7 +879,7 @@ void synchronousstoppingcriteriawithrestartess_(void *exp, int *stop, long *eval
 
 
     if (*stop < 1) {
-        if (*evaluation_local * exp1[0].execution.NPROC >= exp1[0].execution.maxfunevals) {
+        if (*evaluation_local >= exp1[0].execution.maxfunevals) {
             *stop = 2;
         } else if ((*best < exp1[0].execution.ftarget)
                 || (exp1[0].execution.stuckcount > exp1[0].execution.stuckcond_lowVar &&
@@ -907,7 +907,7 @@ void synchronousstoppingcriteriacess_(void *exp, int *stop, long *evaluation_loc
     
 
     if (*stop < 1) {
-        if (*evaluation_local * exp1[0].execution.NPROC >= exp1[0].execution.maxfunevals) {
+        if (*evaluation_local >= exp1[0].execution.maxfunevals) {
             *stop = 1; 
         }
         else if (*cputime >= *maxtime) {
@@ -935,7 +935,7 @@ void synchronousstoppingcriteriacessmaster_(void *exp, int *stop, long *evaluati
     
 
     if (*stop < 1) {
-        if (*evaluation_local * exp1[0].execution.NPROC >= exp1[0].execution.maxfunevals) {
+        if (*evaluation_local >= exp1[0].execution.maxfunevals) {
             *stop = 1; 
         }
         else if (*cputime >= *maxtime) {

@@ -122,6 +122,11 @@ fn de_integral_f64<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
     Ok(v as f64)
 }
 
+/// As `de_integral_f64`, for a key that may be left out.
+fn de_opt_integral_f64<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    de_integral_f64(d).map(Some)
+}
+
 /// A number or the string "auto".
 struct AutoIntVisitor;
 
@@ -394,9 +399,14 @@ pub struct Run {
 #[derive(Debug, Getters, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct StoppingCriteria {
+    /// Evaluations of the eSS. Only with eSS_seq.
     #[get = "pub"]
-    #[serde(deserialize_with = "de_integral_f64")]
-    pub(crate) maxevaluation: f64,
+    #[serde(default, deserialize_with = "de_opt_integral_f64")]
+    pub(crate) maxevaluation: Option<f64>,
+    /// Evaluations of each SaCeSS worker. Only with SaCeSS.
+    #[get = "pub"]
+    #[serde(default, deserialize_with = "de_opt_integral_f64")]
+    pub(crate) maxeval_worker: Option<f64>,
     /// Seconds; -1 lets sacess use its own limit.
     #[get = "pub"]
     #[serde(default = "minus_one_f64")]
@@ -405,6 +415,13 @@ pub struct StoppingCriteria {
     #[get = "pub"]
     #[serde(default = "no_vtr")]
     pub(crate) vtr: f64,
+}
+
+impl StoppingCriteria {
+    /// The evaluations sacess gets: the eSS total or each worker's.
+    pub fn budget(&self) -> f64 {
+        self.maxevaluation.or(self.maxeval_worker).unwrap_or(0.0)
+    }
 }
 
 /// The optimiser. Whether this build can run it is checked in C.
@@ -924,11 +941,33 @@ impl CuqdynConfigRs {
         }
         let sc = &run.stopping_criteria;
         let s = "opt_solver.run.stopping_criteria";
-        if sc.maxevaluation <= 0.0 {
-            return invalid(
-                format!("{}.maxevaluation", s),
-                format!("must be > 0, got {}", sc.maxevaluation),
-            );
+        // eSS_seq has one budget, and each SaCeSS worker its own.
+        let (key, budget) = match os.method.global_search.solver {
+            GlobalSolver::EssSeq => {
+                if sc.maxeval_worker.is_some() {
+                    return invalid(
+                        format!("{}.maxeval_worker", s),
+                        "only for SaCeSS; eSS_seq takes maxevaluation",
+                    );
+                }
+                ("maxevaluation", sc.maxevaluation)
+            }
+            GlobalSolver::SaCess => {
+                if sc.maxevaluation.is_some() {
+                    return invalid(
+                        format!("{}.maxevaluation", s),
+                        "SaCeSS takes maxeval_worker, the evaluations of each worker",
+                    );
+                }
+                ("maxeval_worker", sc.maxeval_worker)
+            }
+        };
+        match budget {
+            None => return invalid(format!("{}.{}", s, key), format!("missing field `{}`", key)),
+            Some(v) if v <= 0.0 => {
+                return invalid(format!("{}.{}", s, key), format!("must be > 0, got {}", v))
+            }
+            Some(_) => {}
         }
         if sc.maxtime <= 0.0 && sc.maxtime != -1.0 {
             return invalid(
@@ -1076,7 +1115,8 @@ impl CuqdynConfigRs {
                 output: 0,
                 verbose: 0,
                 stopping_criteria: StoppingCriteria {
-                    maxevaluation: 1000.0,
+                    maxevaluation: Some(1000.0),
+                    maxeval_worker: None,
                     maxtime: -1.0,
                     vtr: f64::MIN,
                 },
@@ -1244,6 +1284,18 @@ mod tests {
         doc
     }
 
+    /// base() with SaCeSS, so with the budget of each worker.
+    fn sacess_base() -> Value {
+        let sc = "opt_solver.run.stopping_criteria";
+        let doc = edit(
+            base(),
+            "opt_solver.method.global_search.solver",
+            Some(json!("SaCeSS")),
+        );
+        let doc = edit(doc, &format!("{}.maxevaluation", sc), None);
+        edit(doc, &format!("{}.maxeval_worker", sc), Some(json!(2000)))
+    }
+
     fn load(doc: &Value) -> Result<CuqdynConfigRs, ConfigError> {
         let conf: CuqdynConfigRs = parse_str("t.json", &doc.to_string())?;
         conf.validate()
@@ -1276,7 +1328,7 @@ mod tests {
         );
         assert_eq!(
             *conf.opt_solver.run.stopping_criteria.maxevaluation(),
-            2000.0
+            Some(2000.0)
         );
     }
 
@@ -1546,7 +1598,7 @@ mod tests {
     #[test]
     fn written_values_reach_sacess() {
         let doc = edit(
-            base(),
+            sacess_base(),
             "opt_solver.method.global_search",
             Some(
                 json!({ "solver": "SaCeSS", "dim_pop": 8, "ndiverse": 50, "combination": 2,
@@ -1598,7 +1650,7 @@ mod tests {
                 .run
                 .stopping_criteria
                 .maxevaluation(),
-            3000.0
+            Some(3000.0)
         );
         assert_err(
             edit(
@@ -2001,6 +2053,49 @@ mod tests {
     }
 
     #[test]
+    fn budget_key_follows_the_solver() {
+        let sc = "opt_solver.run.stopping_criteria";
+        let conf = load(&sacess_base()).unwrap();
+        assert_eq!(conf.opt_solver().run().stopping_criteria().budget(), 2000.0);
+        let (c, _storage) = crate::sacess_conf::build(&conf);
+        assert_eq!(c.maxevaluation, 2000.0);
+        assert_eq!(
+            load(&base())
+                .unwrap()
+                .opt_solver()
+                .run()
+                .stopping_criteria()
+                .budget(),
+            2000.0
+        );
+
+        let both = edit(
+            sacess_base(),
+            &format!("{}.maxevaluation", sc),
+            Some(json!(2000)),
+        );
+        assert_err(
+            both,
+            &format!("{}.maxevaluation", sc),
+            "SaCeSS takes maxeval_worker",
+        );
+        let ess = edit(base(), &format!("{}.maxeval_worker", sc), Some(json!(2000)));
+        assert_err(ess, &format!("{}.maxeval_worker", sc), "only for SaCeSS");
+        let none = edit(sacess_base(), &format!("{}.maxeval_worker", sc), None);
+        assert_err(
+            none,
+            &format!("{}.maxeval_worker", sc),
+            "missing field `maxeval_worker`",
+        );
+        let zero = edit(
+            sacess_base(),
+            &format!("{}.maxeval_worker", sc),
+            Some(json!(0)),
+        );
+        assert_err(zero, &format!("{}.maxeval_worker", sc), "> 0");
+    }
+
+    #[test]
     fn method_name() {
         assert_err(
             edit(
@@ -2011,12 +2106,7 @@ mod tests {
             "opt_solver.method.global_search.solver",
             "unknown variant",
         );
-        let conf = load(&edit(
-            base(),
-            "opt_solver.method.global_search.solver",
-            Some(json!("SaCeSS")),
-        ))
-        .unwrap();
+        let conf = load(&sacess_base()).unwrap();
         assert_eq!(
             *conf.opt_solver().method().global_search().solver(),
             GlobalSolver::SaCess
@@ -2290,11 +2380,7 @@ mod tests {
     #[test]
     fn solver_file_replaces_the_solver_only() {
         let c = write_tmp("merge-c.json", BASE);
-        let other = edit(
-            base(),
-            "opt_solver.method.global_search.solver",
-            Some(json!("SaCeSS")),
-        );
+        let other = sacess_base();
         let s = write_tmp("merge-s.json", &solver_part(&other).to_string());
         let merged = CuqdynConfigRs::from_files(&c, Some(&s)).unwrap();
         assert_eq!(merged.problem().name(), "test");

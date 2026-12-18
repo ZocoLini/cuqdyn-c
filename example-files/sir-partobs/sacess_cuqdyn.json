@@ -1,7 +1,7 @@
 {
   "problem": {
     "name": "sir-partobs",
-    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI. Each worker does the evaluations of the eSS.",
     "ode_expr": ["0 - p0 * y0 * y1", "p0 * y0 * y1 - p1 * y1", "p1 * y1"],
     "cvodes_tolerances": {
       "rtol": 1e-8,
@@ -28,7 +28,7 @@
       "output": 0,
       "verbose": 1,
       "stopping_criteria": {
-        "maxevaluation": 5000,
+        "maxeval_worker": 1000,
         "maxtime": 1e10
       }
     },
