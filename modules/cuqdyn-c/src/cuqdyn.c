@@ -175,20 +175,24 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
     }
 
     const sunrealtype t0 = NV_Ith_S(scaled_times, 0);
-    N_Vector initial_condition = NULL;
+    // Row 1 of the data file has every state, hidden ones included; predictions start there.
+    N_Vector initial_condition = New_Serial(NV_LENGTH_S(data.initial_values));
+    memcpy(NV_DATA_S(initial_condition), NV_DATA_S(data.initial_values),
+           NV_LENGTH_S(data.initial_values) * sizeof(sunrealtype));
 
-    if (config->y0.len == 0)
+    // The cost starts from problem.y0 only if asked to, as the CUQDyn1 scripts do.
+    N_Vector estimation_condition = New_Serial(NV_LENGTH_S(initial_condition));
+    if (config->estimation_initial_condition == ESTIMATION_IC_Y0)
     {
-        // Row 1 of the data file carries a finite value for every state,
-        // hidden ones included, so it is the full initial condition.
-        initial_condition = New_Serial(NV_LENGTH_S(data.initial_values));
-        memcpy(NV_DATA_S(initial_condition), NV_DATA_S(data.initial_values),
-               NV_LENGTH_S(data.initial_values) * sizeof(sunrealtype));
+        memcpy(NV_DATA_S(estimation_condition), config->y0.array, config->y0.len * sizeof(sunrealtype));
     }
     else
     {
-        initial_condition = New_Serial(config->y0.len);
-        memcpy(NV_DATA_S(initial_condition), config->y0.array, config->y0.len * sizeof(sunrealtype));
+        if (config->y0.len != 0 && rank == 0)
+        {
+            fprintf(stderr, "WARNING: problem.y0 is not used, estimation_initial_condition is \"data\"\n");
+        }
+        N_VScale(1.0, initial_condition, estimation_condition);
     }
 
     // observed_data is transposed: rows are measured states, columns time points
@@ -242,7 +246,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         N_Vector texp = copy_vector_remove_indices(scaled_times, create_array((long[]) {}, 0));
         SUNMatrix yexp = copy_matrix_remove_rows(observed_data, create_array((long[]) {}, 0));
 
-        N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
+        N_Vector tmp_initial_condition = copy_vector_remove_indices(estimation_condition, create_array((long[]) {}, 0));
 
         N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
                                                        NULL, data.observed_idx, full_fit_comm);
@@ -268,7 +272,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         N_Vector texp = copy_vector_remove_indices(scaled_times, indices_to_remove);
         SUNMatrix yexp = copy_matrix_remove_columns(observed_data, indices_to_remove);
 
-        N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
+        N_Vector tmp_initial_condition = copy_vector_remove_indices(estimation_condition, create_array((long[]) {}, 0));
 
         N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
                                                        initial_params, data.observed_idx, refit_comm);
@@ -374,6 +378,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 
     if (rank != 0)
     {
+        N_VDestroy(estimation_condition);
         N_VDestroy(initial_condition);
         N_VDestroy(scaled_times);
         N_VDestroy(initial_params);
@@ -417,9 +422,9 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
         fprintf(stderr, "ERROR: could not solve the ODE at the best-fit parameters\n");
         conformal_only_bands(q_low_base, q_up_base, m, n_states, &fim_bands, &hybrid_bands);
     }
-    else if (delta_method_bands(initial_params, initial_condition, t0, scaled_times, media_tot, observed_data,
-                                data.observed_idx, n_obs, predicted_params_matrix, q_low_base, q_up_base, &fim_bands,
-                                &hybrid_bands) != 0)
+    else if (delta_method_bands(initial_params, estimation_condition, initial_condition, t0, scaled_times, media_tot,
+                                observed_data, data.observed_idx, n_obs, predicted_params_matrix, q_low_base, q_up_base,
+                                &fim_bands, &hybrid_bands) != 0)
     {
         fprintf(stderr, "ERROR: the delta-method bands are incomplete\n");
     }
@@ -428,6 +433,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
     SUNMatDestroy(q_up_base);
 
     destroy_matrix_array(media_matrix);
+    N_VDestroy(estimation_condition);
     N_VDestroy(initial_condition);
 
     CuqdynResult *result = create_cuqdyn_result();

@@ -18,6 +18,7 @@
   },
   "cuqdyn-c_options": {
     "alp": 0.05,
+    "estimation_initial_condition": "y0",
     "cost": {
       "residual_model": "none"
     }

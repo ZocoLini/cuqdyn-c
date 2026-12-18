@@ -7,7 +7,8 @@ use std::{
 };
 
 pub use crate::config::{
-    ConfigError, CostOptions, CuqdynConfigRs, FimOptions, FimParameterization, ResidualModel,
+    ConfigError, CostOptions, CuqdynConfigRs, EstimationInitialCondition, FimOptions,
+    FimParameterization, ResidualModel,
 };
 use crate::{
     models::{self, Model},
@@ -73,6 +74,7 @@ pub struct CuqdynConfigC {
     ode_expr: OdeExprC,
     time_scaling: f64,
     y0: Y0C,
+    estimation_initial_condition: EstimationInitialCondition,
     /// Predictive region level; bands are nominally 1 - 2*alp.
     alp: f64,
     cost: CostOptionsC,
@@ -98,6 +100,7 @@ pub fn cuqdyn_conf_layout() -> (usize, Vec<usize>) {
         offset_of!(CuqdynConfigC, time_scaling),
         y + offset_of!(Y0C, len),
         y + offset_of!(Y0C, array),
+        offset_of!(CuqdynConfigC, estimation_initial_condition),
         offset_of!(CuqdynConfigC, alp),
         c + offset_of!(CostOptionsC, residual_model),
         c + offset_of!(CostOptionsC, sigma_len),
@@ -241,6 +244,7 @@ impl CuqdynContext {
             ode_expr,
             time_scaling: *value.options().time_scaling(),
             y0,
+            estimation_initial_condition: *value.options().estimation_initial_condition(),
             alp: *value.options().alp(),
             cost,
             fim,
@@ -348,6 +352,11 @@ mod tests {
                 }
             }
 
+            assert_eq!(
+                c_config.estimation_initial_condition,
+                *rs_config.options().estimation_initial_condition()
+            );
+
             // Y0
 
             if c_config.y0.len == 0 {
@@ -433,7 +442,7 @@ mod tests {
     #[test]
     fn layouts_cover_every_field_in_order() {
         let (size, offsets) = cuqdyn_conf_layout();
-        assert_eq!(offsets.len(), 23);
+        assert_eq!(offsets.len(), 24);
         assert!(offsets.windows(2).all(|w| w[0] < w[1]));
         assert!(*offsets.last().unwrap() < size);
 

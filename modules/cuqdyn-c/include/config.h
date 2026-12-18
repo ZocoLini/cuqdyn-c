@@ -49,6 +49,13 @@ typedef struct
     double *weights;
 } CostOptions;
 
+/// Initial condition of the cost. Predictions always start from the first data row.
+typedef enum
+{
+    ESTIMATION_IC_DATA = 0,
+    ESTIMATION_IC_Y0 = 1,
+} EstimationInitialCondition;
+
 typedef struct
 {
     /// 0 = natural parameters, 1 = log parameters.
@@ -73,6 +80,7 @@ typedef struct
     OdeExpr ode_expr;
     double time_scaling;
     Y0 y0;
+    int estimation_initial_condition;
     /// Predictive region level; bands are nominally 1 - 2*alp.
     double alp;
     CostOptions cost;

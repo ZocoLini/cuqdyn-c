@@ -18,6 +18,7 @@
   },
   "cuqdyn-c_options": {
     "alp": 0.025,
+    "estimation_initial_condition": "y0",
     "cost": {
       "residual_model": "known_sigma",
       "sigma": [0.286526506526479]

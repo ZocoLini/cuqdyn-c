@@ -281,6 +281,16 @@ pub enum ResidualModel {
     StateWeights = 2,
 }
 
+/// Initial condition of the cost. Predictions always start from the first data row.
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EstimationInitialCondition {
+    #[default]
+    Data = 0,
+    Y0 = 1,
+}
+
 /// FIM parameterization. Mirrors cuqdyn_fim_covariance.m.
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -594,6 +604,8 @@ pub struct CuqdynOptions {
     pub(crate) fim: FimOptions,
     #[get = "pub"]
     pub(crate) time_scaling: f64,
+    #[get = "pub"]
+    pub(crate) estimation_initial_condition: EstimationInitialCondition,
 }
 
 impl Default for CuqdynOptions {
@@ -603,6 +615,7 @@ impl Default for CuqdynOptions {
             cost: CostOptions::default(),
             fim: FimOptions::default(),
             time_scaling: default_time_scaling(),
+            estimation_initial_condition: EstimationInitialCondition::default(),
         }
     }
 }
@@ -762,6 +775,14 @@ impl CuqdynConfigRs {
             return invalid(
                 "cuqdyn-c_options.time_scaling",
                 format!("must be > 0, got {}", o.time_scaling),
+            );
+        }
+        if o.estimation_initial_condition == EstimationInitialCondition::Y0
+            && self.problem.y0.is_none()
+        {
+            return invalid(
+                "cuqdyn-c_options.estimation_initial_condition",
+                "\"y0\" needs problem.y0",
             );
         }
         let c = &o.cost;
@@ -1856,6 +1877,35 @@ mod tests {
             ),
             "problem.ode_expr[1]",
             "NUL",
+        );
+    }
+
+    #[test]
+    fn estimation_from_y0_needs_y0() {
+        let doc = edit(
+            base(),
+            "cuqdyn-c_options.estimation_initial_condition",
+            Some(json!("y0")),
+        );
+        assert_err(
+            doc.clone(),
+            "cuqdyn-c_options.estimation_initial_condition",
+            "needs problem.y0",
+        );
+        let doc = edit(doc, "problem.y0", Some(json!([1, 2])));
+        let conf = load(&doc).unwrap();
+        assert_eq!(
+            *conf.options().estimation_initial_condition(),
+            EstimationInitialCondition::Y0
+        );
+        assert_err(
+            edit(
+                base(),
+                "cuqdyn-c_options.estimation_initial_condition",
+                Some(json!("first_row")),
+            ),
+            "cuqdyn-c_options.estimation_initial_condition",
+            "unknown variant",
         );
     }
 
