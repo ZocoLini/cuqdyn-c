@@ -163,6 +163,8 @@ int create_expetiment_struct(const SacessConf *conf, experiment_total *exptotal,
 #endif
     exptotal->execution.file = (char *) calloc(300,sizeof(char));
 
+    // The buffer is broadcast with its fixed size, so the path must fit in it.
+    if (strlen(path) >= 1000) sacess_fatal("the output path is too long (%zu characters, at most 999)", strlen(path));
     exptotal->test.output_graph = (char *) calloc(1000, sizeof(char));
     strcpy(exptotal->test.output_graph,path);
     exptotal->test.output_path = (char *) calloc(1000, sizeof(char));

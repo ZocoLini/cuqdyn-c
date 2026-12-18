@@ -76,6 +76,11 @@ expect "$FOUR" "$TMP/output.json" -pf 4
 for g in 0 1 2 3; do
   [ -s "$TMP/out$RUN/group$g/sacess/convergence_id0.csv" ] || fail "group $g has no sacess files of its own"
 done
+# sacess builds its file names from the output path, however long it is
+LONG="$TMP/$(printf 'a-long-output-folder-name-%.0s' 1 2 3 4)"
+SACESS_SEED=1 "${CMD[@]}" solve -c "$TMP/output.json" -d "$EXAMPLE/data.txt" -o "$LONG" -sw 3 >"$TMP/log" 2>&1 ||
+  fail "the run with a long output path did not finish"
+[ -s "$LONG/sacess/percentage_id0.csv" ] || fail "no sacess files with a long output path"
 expect "$ONE" "$TMP/auto.json" -sw 3
 expect "$ONE" "$TMP/auto.json" --parallel-fits 1
 expect "$ONE" "$TMP/split.json"

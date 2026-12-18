@@ -6,6 +6,7 @@
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <method_module/common_solver_operations.h>
 #include <method_module/structure_paralleltestbed.h>
 #include <output/read_a_file_line_by_line.h>
@@ -27,6 +28,22 @@
 #else
 #define SACESS_LOGFILE 0
 #endif
+
+// Builds a path in a buffer of the size it needs.
+static char *path_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static char *path_printf(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    char *s = (char *) malloc((size_t) n + 1);
+    if (s == NULL) sacess_fatal("out of memory building an output path");
+    va_start(ap, fmt);
+    vsnprintf(s, (size_t) n + 1, fmt, ap);
+    va_end(ap);
+    return s;
+}
 
 /**
  * @brief this procedure initialize the differents output files of the program.
@@ -54,9 +71,7 @@ void initprintfile_(void *exp1_, double *best, int *par, int *idp, double *curre
 
     if (exp1[0].test.output != 1) return;
 
-    char *sacess_output_path = (char *) calloc(strlen(exp1[0].test.output_graph) + strlen("/sacess") + 1, sizeof(char));
-    strcpy(sacess_output_path, exp1[0].test.output_graph);
-    strcat(sacess_output_path, "/sacess");
+    char *sacess_output_path = path_printf("%s/sacess", exp1[0].test.output_graph);
     mkdir(sacess_output_path, 0777);
     free(sacess_output_path);
 
@@ -65,27 +80,19 @@ void initprintfile_(void *exp1_, double *best, int *par, int *idp, double *curre
         exp1[0].test.log_output = (char *) calloc(500, sizeof(char));
         exp1[0].test.result_output = (char *) calloc(500, sizeof(char));
 
-	    char *temp = (char *) calloc(1000, sizeof(char));
-	    strcpy(temp, exp1[0].test.output_graph);
-
-        sprintf(exp1[0].test.output_graph, "%s/sacess/convergence_id%d.csv", temp,*idp);
-
-	    free(temp);
+        char *graph = path_printf("%s/sacess/convergence_id%d.csv", exp1[0].test.output_graph, *idp);
+        free(exp1[0].test.output_graph);
+        exp1[0].test.output_graph = graph;
     } else if (exp1[0].execution.initpath == 1) {
         int initp=1;
         exp1[0].execution.initpath = 0;
-        exp1[0].test.log_output = (char *) calloc(500, sizeof(char));
-        exp1[0].test.log_percentage = (char *) calloc(100, sizeof(char));
-        exp1[0].test.output_gant_log = (char *) calloc(100, sizeof(char));
-        exp1[0].test.result_output = (char *) calloc(500, sizeof(char));
+        const char *temp = exp1[0].test.output_graph;
 
-	    char *temp = (char *) calloc(1000, sizeof(char));
-        strcpy(temp, exp1[0].test.output_graph);
-
-        sprintf(exp1[0].test.result_output, "%s/sacess/result", temp);
-        sprintf(exp1[0].test.log_output, "%s/sacess/logfile_id%d", temp,*idp);
-        if (*idp == 0)  sprintf(exp1[0].test.log_percentage, "%s/sacess/percentage_id%d.csv", temp,*idp);
-        sprintf(exp1[0].test.output_gant_log,"%s/gantt_id%d.csv", temp,*idp);
+        exp1[0].test.result_output = path_printf("%s/sacess/result", temp);
+        exp1[0].test.log_output = path_printf("%s/sacess/logfile_id%d", temp, *idp);
+        if (*idp == 0) exp1[0].test.log_percentage = path_printf("%s/sacess/percentage_id%d.csv", temp, *idp);
+        else exp1[0].test.log_percentage = (char *) calloc(1, sizeof(char));
+        exp1[0].test.output_gant_log = path_printf("%s/gantt_id%d.csv", temp, *idp);
         // OLD:
         // if (*master == 1) {
         //     if (*idp != 0)
@@ -93,9 +100,9 @@ void initprintfile_(void *exp1_, double *best, int *par, int *idp, double *curre
         // } else {
         //     sprintf(exp1[0].test.output_graph,   "%s/convergence_id%d.csv", temp, *idp);
         // }
-        sprintf(exp1[0].test.output_graph, "%s/sacess/convergence_id%d.csv", temp, *idp);
-
-        free(temp);
+        char *graph = path_printf("%s/sacess/convergence_id%d.csv", temp, *idp);
+        free(exp1[0].test.output_graph);
+        exp1[0].test.output_graph = graph;
     }
 
     FILE *p3 = fopen((const char *) exp1[0].test.output_graph, "a");
