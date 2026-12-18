@@ -39,7 +39,7 @@
         "dim_pop": "auto"
       },
       "local_options": {
-        "solver": "dhc",
+        "solver": "nl2sol.dn2gb",
         "tol": 2,
         "evalmax": 300,
         "iterprint": 0,

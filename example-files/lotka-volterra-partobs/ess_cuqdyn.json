@@ -1,7 +1,7 @@
 {
   "problem": {
     "name": "lotka-volterra-partobs",
-    "description": "Lotka-Volterra, partially observed: the prey (y0) is measured and the predator (y1) stays hidden. Synthetic data with 10% noise, sigma is the known measurement scale, 95% bands. 20000 evaluations: with the n_params * 500 of cuqdyn_default_options.m some seeds stop before the optimum and the predator bands come out too wide. evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
+    "description": "Lotka-Volterra, partially observed: the prey (y0) is measured and the predator (y1) stays hidden. Synthetic data with 10% noise, sigma is the known measurement scale, 95% bands. 20000 evaluations: with the n_params * 500 of cuqdyn_default_options.m some seeds stop before the optimum and the predator bands come out too wide. The local solver is nl2sol.dn2gb, with the Jacobian from CVODES, and evalmax is 100 * n_params.",
     "ode_expr": ["(p0 - p1 * y1) * y0", "(p2 * y0 - p3) * y1"],
     "cvodes_tolerances": {
       "rtol": 1e-6,
@@ -38,7 +38,7 @@
         "dim_pop": "auto"
       },
       "local_options": {
-        "solver": "dhc",
+        "solver": "nl2sol.dn2gb",
         "tol": 2,
         "evalmax": 400,
         "iterprint": 0,
