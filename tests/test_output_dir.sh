@@ -17,7 +17,7 @@ fail() {
   exit 1
 }
 
-sed -E 's/"maxevaluation": *[0-9.e+]+/"maxevaluation": 100/' \
+sed -E 's/"(maxevaluation|maxeval_worker)": *[0-9.e+]+/"\1": 100/' \
   "$EXAMPLE/$CONF" >"$TMP/conf.json"
 
 solve() { # data output

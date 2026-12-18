@@ -1,7 +1,7 @@
 {
   "problem": {
     "name": "nfkb-partobs",
-    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
+    "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI. Each worker does the evaluations of the eSS.",
     "ode_expr": ["nfkb"],
     "cvodes_tolerances": {
       "rtol": 1e-6,
@@ -28,7 +28,7 @@
       "output": 0,
       "verbose": 1,
       "stopping_criteria": {
-        "maxevaluation": 100000,
+        "maxeval_worker": 20000,
         "maxtime": 1e10
       }
     },
@@ -38,7 +38,7 @@
         "dim_pop": "auto"
       },
       "local_options": {
-        "solver": "dhc",
+        "solver": "nl2sol.dn2gb",
         "tol": 2,
         "evalmax": 2900,
         "iterprint": 0,

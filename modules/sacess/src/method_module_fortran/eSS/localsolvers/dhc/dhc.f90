@@ -2,6 +2,7 @@
 
 MODULE dhc_mod
     USE iso_c_binding
+    USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_nan
     USE scattersearchtypes
     USE common_functions
     USE funcevalinterface
@@ -93,8 +94,6 @@ SUBROUTINE  dhc(problem1,exp1,opts1,fitnessfunction,X0,initsize,thres,budget,num
         REAL(C_DOUBLE) :: callfitnessfunctionfortranopenmp2
         INTEGER ::  exitwhile, exitwhile2, vi
         INTEGER(C_INT) :: mig, dest, cooperativempitestess
-        REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) :: NAN
-        INTEGER(C_INT) :: error, setNAN
         INTEGER(C_INT) :: checkcooperativemigrationcriteriacessinner
         INTEGER :: ii, NPROC
         INTEGER :: dist_criteria
@@ -102,7 +101,6 @@ SUBROUTINE  dhc(problem1,exp1,opts1,fitnessfunction,X0,initsize,thres,budget,num
         CALL getdistcriteria(exp1,dist_criteria)
  
         numeval = 0
-        error = setNAN(NAN)
         
         if ( (ALLOCATED(problem1%CL) ) .OR. (ALLOCATED(problem1%CU)) ) then
             n_out = 2
@@ -125,6 +123,8 @@ SUBROUTINE  dhc(problem1,exp1,opts1,fitnessfunction,X0,initsize,thres,budget,num
         vvec = 1
         vr = - initsize
          
+        ! If the first point is NaN, the search starts from it
+        xv = X0
         xreal = X0 * (problem1%XU - problem1%XL) + problem1%XL
 
         
@@ -207,7 +207,7 @@ SUBROUTINE  dhc(problem1,exp1,opts1,fitnessfunction,X0,initsize,thres,budget,num
             end if    
             end do
             
-            if ( (fxv .GE. fx) .OR. (fxv .EQ. NAN) ) then
+            if ( (fxv .GE. fx) .OR. ieee_is_nan(fxv) ) then
                 fxv = 1d30
                 vr=vr/2d0
             else
@@ -281,7 +281,7 @@ SUBROUTINE  dhc(problem1,exp1,opts1,fitnessfunction,X0,initsize,thres,budget,num
                         exitwhile2 = 1
                     end if
                     !!print *, "fxv4.2", fxv,"fx", fx, "vr", vr
-                    if ( ((fxv .GE. fx).AND.(exitwhile2 .NE. 1)) .OR. ((fxv .EQ. NAN).AND.(exitwhile2 .NE. 1))) then
+                    if ( ((fxv .GE. fx) .OR. ieee_is_nan(fxv)) .AND. (exitwhile2 .NE. 1) ) then
                         u=0d0
                         xv=x0
                         u(vi+1)=vr              
@@ -350,7 +350,7 @@ SUBROUTINE  dhc(problem1,exp1,opts1,fitnessfunction,X0,initsize,thres,budget,num
         
         !print *, "END fx", fx
         
-        if ((fxv .LT. fx) .AND. (fxv .NE. NAN) .AND.( mig .NE. 1 ) ) then
+        if ((fxv .LT. fx) .AND. ( mig .NE. 1 ) ) then
             fx = fxv
             x0 = xv
         end if

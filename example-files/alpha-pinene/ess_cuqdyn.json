@@ -1,7 +1,7 @@
 {
   "problem": {
     "name": "alpha-pinene",
-    "description": "Alpha-pinene, fully observed, as CUQDyn/Matlab/Alpha-pinene/CUQDyn1.m (alp 0.05, 3000 evaluations). evalmax is 100 * n_params, as MEIGO gives dhc (ssm_localsolver.m:363).",
+    "description": "Alpha-pinene, fully observed, as CUQDyn/Matlab/Alpha-pinene/CUQDyn1.m (alp 0.05, 3000 evaluations). As there, it starts from y0 = [100, 0, 0, 0, 0] (prob_mod_ap.m), not from the first data row. The local solver is nl2sol.dn2gb, with the Jacobian from CVODES, and evalmax is 100 * n_params.",
     "ode_expr": ["alpha-pinene"],
     "cvodes_tolerances": {
       "rtol": 1e-4,
@@ -13,7 +13,8 @@
     },
     "init_solutions": [
       [1, 1, 1, 1, 1]
-    ]
+    ],
+    "y0": [100, 0, 0, 0, 0]
   },
   "cuqdyn-c_options": {
     "alp": 0.05,
@@ -37,7 +38,7 @@
         "dim_pop": "auto"
       },
       "local_options": {
-        "solver": "dhc",
+        "solver": "nl2sol.dn2gb",
         "tol": 2,
         "evalmax": 500,
         "iterprint": 0,
