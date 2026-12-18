@@ -13,7 +13,8 @@
     },
     "init_solutions": [
       [1, 1, 1, 1, 1]
-    ]
+    ],
+    "y0": [100, 0, 0, 0, 0]
   },
   "cuqdyn-c_options": {
     "alp": 0.05,

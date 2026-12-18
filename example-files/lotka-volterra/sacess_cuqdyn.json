@@ -4,8 +4,8 @@
     "description": "As ess_cuqdyn.json, but with SaCeSS, for MPI, and five times the evaluations.",
     "ode_expr": ["lotka-volterra"],
     "cvodes_tolerances": {
-      "rtol": 1e-9,
-      "atol": [1e-9, 1e-9]
+      "rtol": 1e-6,
+      "atol": [1e-8, 1e-8]
     },
     "bounds": {
       "lb": [0.001, 0.001, 0.001, 0.001],
