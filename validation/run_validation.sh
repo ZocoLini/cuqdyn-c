@@ -14,7 +14,8 @@
 #   report        gather every report under --output_dir into REPORT.md
 #
 # The problem, as the directory that defines it on each side
-#   --problem=lv2|ap|sir|nfkb|all   the presets (default: all); see PRESETS below
+#   --problem=lv2|ap|sir|nfkb|lc2|lc3|all   the presets (default: all); see PRESETS
+#                        below
 #   --c_problem=DIR      the C side: ess_cuqdyn.json and data.txt (and
 #                        sacess_cuqdyn.json for --np), the layout of
 #                        example-files/<x>/ (relative to --c_repo)
@@ -62,6 +63,8 @@
 #   --sbatch             submit to SLURM, one job per problem (layers 5 and 6,
 #                        references)
 #   --sbatch_opts="..."  extra sbatch options (partition, time, memory)
+#   --max_matlab=N       layer 6 with --sbatch: at most N MATLAB seeds of one
+#                        problem at a time (the licences of a cluster run out)
 #
 # Examples (C=~/cuqdyn-c, M=~/CUQDyn1_Plus)
 #   validation/run_validation.sh build --c_repo=$C
@@ -82,16 +85,20 @@ set -euo pipefail
 
 VALIDATION="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# The four problems of the CUQDyn1_Plus preprint: name, the C side relative to
-# --c_repo, the MATLAB side relative to --matlab_repo, and the eSS budget of the
+# The partially observed problems of CUQDyn1_Plus: name, the C side relative to
+# --c_repo, the MATLAB side relative to --matlab_repo, the eSS budget of the
 # MATLAB runs the references were frozen with (the [meta] maxeval of
-# references/<name>.txt). An example may carry another one (sir has the 1000 of
-# the MATLAB example script), so each preset sets its own.
+# references/<name>.txt), and the define_problem_<X>.m to take when the MATLAB
+# directory holds several ("-" when it holds one). An example may carry another
+# budget (sir has the 1000 of the MATLAB example script), so each preset sets
+# its own.
 PRESETS='
-lv2   example-files/lotka-volterra-partobs  EXAMPLES/LV    20000
-ap    example-files/alpha-pinene-partobs    EXAMPLES/AP    10000
-sir   example-files/sir-partobs             EXAMPLES/SIR   20000
-nfkb  example-files/nfkb-partobs            EXAMPLES/NFKB  20000
+lv2   example-files/lotka-volterra-partobs   EXAMPLES/LV             20000  -
+ap    example-files/alpha-pinene-partobs     EXAMPLES/AP             10000  -
+sir   example-files/sir-partobs              EXAMPLES/SIR            20000  -
+nfkb  example-files/nfkb-partobs             EXAMPLES/NFKB           20000  -
+lc2   example-files/linear-cascade-partobs   EXAMPLES/LinearCascade  1000   LinearCascade
+lc3   example-files/linear-cascade3-partobs  EXAMPLES/LinearCascade  2100   LinearCascade3
 '
 SELF="$VALIDATION/run_validation.sh"
 
@@ -145,6 +152,7 @@ PORT=""
 BUDGET=""
 SBATCH=0
 SBATCH_OPTS=""
+MAX_MATLAB=""
 NP=""
 PARALLEL_FITS=""
 SACESS_WORKERS=""
@@ -179,6 +187,7 @@ for arg in "$@"; do
   --mpirun=*) MPIRUN="${arg#*=}" ;;
   --sbatch) SBATCH=1 ;;
   --sbatch_opts=*) SBATCH_OPTS="${arg#*=}" ;;
+  --max_matlab=*) MAX_MATLAB="${arg#*=}" ;;
   -h | --help)
     usage
     exit 0
@@ -187,7 +196,7 @@ for arg in "$@"; do
   esac
   # What a SLURM job needs to run the same command for one problem.
   case "$arg" in
-  --sbatch | --sbatch_opts=* | --problem=* | --seed_list=* | --side=* | --port=*) ;;
+  --sbatch | --sbatch_opts=* | --max_matlab=* | --problem=* | --seed_list=* | --side=* | --port=*) ;;
   *) PASS_THROUGH+=("$arg") ;;
   esac
 done
@@ -281,8 +290,8 @@ free_port() {
 }
 
 # A problem is a directory on each side. select_problem takes a preset line
-# ("name c_dir matlab_dir budget") or the command-line options and fills six
-# values, the paths absolute.
+# ("name c_dir matlab_dir budget matlab_name") or the command-line options and
+# fills six values, the paths absolute.
 P_NAME="" P_CUQDYN="" P_DATA="" P_MATLAB="" P_MATLAB_NAME="" P_BUDGET="" P_SACESS=""
 
 under_repo() {
@@ -294,8 +303,8 @@ under_repo() {
 }
 
 select_problem() {
-  local name c_dir matlab_dir budget
-  read -r name c_dir matlab_dir budget <<<"$1"
+  local name c_dir matlab_dir budget matlab_name
+  read -r name c_dir matlab_dir budget matlab_name <<<"$1"
   if [ -z "$name" ]; then
     [ -n "$C_PROBLEM" ] || die "the C side needs --c_problem=DIR (or --problem=<preset>)"
     c_dir="$(under_repo "$C_REPO" "${C_PROBLEM%/}")"
@@ -305,6 +314,7 @@ select_problem() {
   else
     c_dir="$C_REPO/$c_dir"
     P_MATLAB_NAME=""
+    [ "${matlab_name:--}" = - ] || P_MATLAB_NAME="$matlab_name"
   fi
   [ -d "$c_dir" ] || die "$name: C problem directory not found: $c_dir"
   P_NAME="$name"
@@ -645,7 +655,7 @@ submit_layer() {
     # One SLURM task per MPI process, a core each, on as many nodes as needed.
     [ -z "$NP" ] || c_opts=(--ntasks="$NP" --cpus-per-task=1)
     if [ "$SIDE" = all ] || [ "$SIDE" = matlab ]; then
-      a=$(submit --array="1-$SEEDS" -- "${sel[@]}" --side=matlab --seed_list=@TASK@)
+      a=$(submit --array="1-$SEEDS${MAX_MATLAB:+%$MAX_MATLAB}" -- "${sel[@]}" --side=matlab --seed_list=@TASK@)
       after="$after:$a"
       echo "$P_NAME: MATLAB seeds job $a (array)"
     fi
