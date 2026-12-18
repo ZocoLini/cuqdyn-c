@@ -5,7 +5,7 @@ pub mod context;
 mod models;
 pub mod sacess_conf;
 
-use std::ffi::{c_char, c_void, CStr};
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::slice;
 
 use crate::context::{CuqdynConfigC, CuqdynContext};
@@ -112,6 +112,12 @@ unsafe fn copy_layout(layout: (usize, Vec<usize>), offsets: *mut usize, n: usize
         }
     }
     size
+}
+
+/// Turns the debug messages of cuqdyn-rs on (non-zero) or off, the default.
+#[no_mangle]
+pub extern "C" fn cuqdyn_rs_set_debug_log(on: c_int) {
+    models::DEBUG_LOG.store(on != 0, std::sync::atomic::Ordering::Relaxed);
 }
 
 #[allow(clippy::missing_safety_doc)]
