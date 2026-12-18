@@ -49,15 +49,19 @@ two linear cascades, which are not presets (see "Adding a problem"), ran layer
 | `sir-partobs` | 1.000 | 1.000 | 1.000 | 1.000 on both |
 | `linear-cascade3-partobs`, seeds with k1 > k2 | 1.000 | - | 1.000 | 0.343, 1.000, 1.000 on both |
 | `linear-cascade3-partobs`, seeds with k1 < k2 | 1.000 | - | 1.000 | 0, 0, 1.000 on both |
-| `nfkb-partobs`, against one MATLAB run | 0.28-6.4 | 0.27-8.9 | 0.40-2.4 | at least 0.997 on the C side |
+| `nfkb-partobs` | 0.12-7.4 | 0.24-8.1 | 0.94-1.52 observed, 0.89-5.3 hidden | 1.000 on both |
 
 With only its last state observed, the three-state cascade fits equally well
 with k1 and k2 exchanged, and the seed decides which solution comes out (k1 >
 k2, the true order, in 3 MATLAB and 8 C seeds). Within each solution both
 sides give the same bands, and with the wrong one the bands of the two hidden
 states miss the truth on both sides: a limit of the method, not of the port.
-nfkb spreads as its non-identifiability dictates; it is compared here with the
-one MATLAB run of its layer-4 reference, not yet with 10 MATLAB seeds.
+nfkb spreads as its non-identifiability dictates (its MATLAB seeds were run on
+drago, R2024b). Its hidden-state bands follow the cost of the full-data fit,
+which is worse on the C side: J(θ̂) has a median of 425 over the C seeds (352-734)
+and of 332 over the MATLAB ones (331-336). The C seeds of the previous campaign,
+before the JSON configuration, gave 423 (363-595), so this is not new: it is
+`dhc` against `lsqnonlin` (see "What is known to differ").
 
 - **Layer 6 under MPI**: with 8 processes and no split options the results are
   the serial ones byte for byte (2 seeds of each of the six problems). With
