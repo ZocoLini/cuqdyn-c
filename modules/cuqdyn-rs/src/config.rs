@@ -934,10 +934,7 @@ impl CuqdynConfigRs {
             }
         }
         if run.output == 1 && run.verbose != 1 {
-            return invalid(
-                format!("{}.output", r),
-                "output 1 requires verbose 1",
-            );
+            return invalid(format!("{}.output", r), "output 1 requires verbose 1");
         }
         let sc = &run.stopping_criteria;
         let s = "opt_solver.run.stopping_criteria";
