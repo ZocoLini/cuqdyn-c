@@ -61,16 +61,16 @@ the examples as they are: `nl2sol.dn2gb` as local solver on the C side.
 | `ap-full` | 784.411 / 784.410 | 1.000-1.004 | up to 0.87 | 1.000 / 1.000 |
 | `logistic` | 659.04 / 659.04 | 1.000 | 0.03 | 1.000 / 1.000 |
 
-  lc3 fits equally well with k1 and k2 exchanged (the same cost, 40.8797), and
-  each seed lands on one of the two: with the wrong one the bands of the hidden
-  y1 and y2 miss the truth on both sides, a limit of the method, not of the
-  port. One MATLAB seed of lv-full stops at a cost of 38558. On nfkb the C fits
-  are as good as or better than the MATLAB ones, all at the noise level, and
-  the hidden bands differ less than the seeds of one side. With 200000
-  evaluations instead of 20000, 6 of the 10 C seeds give the same `theta_hat`
-  and the hidden widths still vary 20 times between seeds: the spread comes
-  from the flat directions of its FIM (condition number 2e8-5e8), not from the
-  budget.
+lc3 fits equally well with k1 and k2 exchanged (the same cost, 40.8797), and
+each seed lands on one of the two: with the wrong one the bands of the hidden
+y1 and y2 miss the truth on both sides, a limit of the method, not of the
+port. One MATLAB seed of lv-full stops at a cost of 38558. On nfkb the C fits
+are as good as or better than the MATLAB ones, all at the noise level, and
+the hidden bands differ less than the seeds of one side. With 200000
+evaluations instead of 20000, 6 of the 10 C seeds give the same `theta_hat`
+and the hidden widths still vary 20 times between seeds: the spread comes
+from the flat directions of its FIM (condition number 2e8-5e8), not from the
+budget.
 
 Layers 1-4 need no MATLAB: their references are versioned as plain text.
 
