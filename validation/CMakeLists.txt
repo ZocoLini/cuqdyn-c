@@ -42,33 +42,33 @@ add_executable(test_baseline c/test_baseline.c)
 target_link_libraries(test_baseline cuqdyn-c)
 target_compile_options(test_baseline PRIVATE -O0 -g -UNDEBUG)
 
-add_test(
-    NAME layer2_4_lv2
-    COMMAND
-        test_baseline ${VALIDATION_DIR} lv2
-        ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json
-        ${EXAMPLES}/lotka-volterra-partobs/data.txt
+# The presets of run_validation.sh: name, example directory and layer-3
+# tolerance ("-": no layer-3 test).
+set(VALIDATION_PRESETS
+    "lv2 lotka-volterra-partobs 1e-3"
+    "ap alpha-pinene-partobs 1e-3"
+    "sir sir-partobs 1e-3"
+    "nfkb nfkb-partobs 2e-3"
+    "lc2 linear-cascade-partobs 1e-3"
+    "lc3 linear-cascade3-partobs 1e-3"
+    "lv-full lotka-volterra 1e-3"
+    "ap-full alpha-pinene 1e-3"
+    # MATLAB penalises one recorded point (r = K = 0) that CVODES integrates.
+    "logistic logistic -"
 )
-add_test(
-    NAME layer2_4_sir
-    COMMAND
-        test_baseline ${VALIDATION_DIR} sir
-        ${EXAMPLES}/sir-partobs/ess_cuqdyn.json ${EXAMPLES}/sir-partobs/data.txt
-)
-add_test(
-    NAME layer2_4_nfkb
-    COMMAND
-        test_baseline ${VALIDATION_DIR} nfkb
-        ${EXAMPLES}/nfkb-partobs/ess_cuqdyn.json
-        ${EXAMPLES}/nfkb-partobs/data.txt
-)
-add_test(
-    NAME layer2_4_ap
-    COMMAND
-        test_baseline ${VALIDATION_DIR} ap
-        ${EXAMPLES}/alpha-pinene-partobs/ess_cuqdyn.json
-        ${EXAMPLES}/alpha-pinene-partobs/data.txt
-)
+
+foreach(preset ${VALIDATION_PRESETS})
+    separate_arguments(preset UNIX_COMMAND "${preset}")
+    list(GET preset 0 name)
+    list(GET preset 1 dir)
+    add_test(
+        NAME layer2_4_${name}
+        COMMAND
+            test_baseline ${VALIDATION_DIR} ${name}
+            ${EXAMPLES}/${dir}/ess_cuqdyn.json ${EXAMPLES}/${dir}/data.txt
+    )
+    set_tests_properties(layer2_4_${name} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
 
 # --- layer 3: the cost function replayed over a recorded MATLAB search ---
 
@@ -76,23 +76,24 @@ add_executable(test_cost_replay c/test_cost_replay.c)
 target_link_libraries(test_cost_replay cuqdyn-c)
 target_compile_options(test_cost_replay PRIVATE -O0 -g -UNDEBUG)
 
-add_test(
-    NAME layer3_lv2
-    COMMAND
-        test_cost_replay ${VALIDATION_DIR}/references/lv2.txt
-        ${EXAMPLES}/lotka-volterra-partobs/ess_cuqdyn.json
-        ${EXAMPLES}/lotka-volterra-partobs/data.txt
-)
+foreach(preset ${VALIDATION_PRESETS})
+    separate_arguments(preset UNIX_COMMAND "${preset}")
+    list(GET preset 0 name)
+    list(GET preset 1 dir)
+    list(GET preset 2 tol)
+    if(NOT tol STREQUAL "-")
+        add_test(
+            NAME layer3_${name}
+            COMMAND
+                test_cost_replay ${VALIDATION_DIR}/references/${name}.txt
+                ${EXAMPLES}/${dir}/ess_cuqdyn.json ${EXAMPLES}/${dir}/data.txt
+                ${tol}
+        )
+        set_tests_properties(layer3_${name} PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endforeach()
 
-set_tests_properties(
-    layer1_golden
-    layer2_4_lv2
-    layer2_4_nfkb
-    layer2_4_ap
-    layer2_4_sir
-    layer3_lv2
-    PROPERTIES SKIP_RETURN_CODE 77
-)
+set_tests_properties(layer1_golden PROPERTIES SKIP_RETURN_CODE 77)
 
 # --- layer 5: the C pipeline driven by MATLAB's MEIGO --------------------
 #
