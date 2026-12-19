@@ -13,5 +13,4 @@ set(CMAKE_Fortran_FLAGS_RELEASE "-O3 -DNDEBUG -march=native")
 
 set(CUQDYN_MPI ON)
 
-set(MISQP_LIBRARY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/misqp/gnu")
 set(LIBRARIES mpi)

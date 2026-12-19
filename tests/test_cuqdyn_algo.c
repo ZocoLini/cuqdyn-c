@@ -28,12 +28,12 @@ static const Scenario SCENARIOS[] = {
         {"lotka-volterra", "Lotka-Volterra, fully observed", 2, 2, -1},
         {"alpha-pinene", "Alpha-pinene, 5 observed states", 5, 5, -1},
         // Partially observed: the hidden states go through the delta method.
-        {"linear-cascade", "LinearCascade, 1 of 2 states observed", 2, 1, 1},
-        {"linear-cascade3", "LinearCascade3, 1 of 3 states observed", 3, 1, 2},
-        {"lv2-partobs", "Lotka-Volterra, predator hidden", 2, 1, 0},
-        {"sir", "SIR, 2 of 3 states hidden", 3, 1, 1},
-        // NF-kB is left out of the default run: 15 states and 29 parameters make
-        // it far slower than the rest. example-files/nfkb/ carries its files.
+        {"linear-cascade-partobs", "LinearCascade, 1 of 2 states observed", 2, 1, 1},
+        {"linear-cascade3-partobs", "LinearCascade3, 1 of 3 states observed", 3, 1, 2},
+        {"lotka-volterra-partobs", "Lotka-Volterra, predator hidden", 2, 1, 0},
+        {"alpha-pinene-partobs", "Alpha-pinene, 4 of 5 states observed", 5, 4, 0},
+        {"sir-partobs", "SIR, 2 of 3 states hidden", 3, 1, 1},
+        // Without NF-kB, because it is very slow.
 };
 
 static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);
@@ -41,15 +41,21 @@ static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);
 static void run_scenario(const Scenario *scenario, int rank)
 {
     const char *cuqdyn_config_file = example_conf(scenario->model);
-    const char *sacess_config_file = example_sacess_conf(scenario->model);
     const char *data_file = example_data(scenario->model);
 
     // Written inside the build tree so a test run never dirties the examples.
     const char *output_file = "cuqdyn_output";
 
-    CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file);
+    CuqDynContext context = init_cuqdyn_context_from_file(cuqdyn_config_file, NULL);
 
-    CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, sacess_config_file, output_file);
+#ifdef MPI
+    // SaCeSS when the processes can be split into groups of 4, the sequential eSS otherwise.
+    int nproc;
+    MPI_Comm_size(MPI_COMM_WORLD, &nproc);
+    get_cuqdyn_conf(context)->parallel.sacess_workers = nproc % 4 == 0 ? 3 : 0;
+#endif
+
+    CuqdynResult *cuqdyn_result = cuqdyn_algo(data_file, output_file);
 
     // Under MPI only rank 0 gathers the leave-one-out ensemble and builds the
     // result; every other rank hands its share over and gets NULL back.

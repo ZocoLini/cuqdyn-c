@@ -31,7 +31,8 @@ MODULE scattersearchtypes
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:,:), ALLOCATABLE :: initial_points
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE :: local_solutions_values
         REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE :: initial_points_values
-        INTEGER :: evals_per_iter
+        ! The C side reads and writes it as a long
+        INTEGER(C_LONG) :: evals_per_iter
         INTEGER :: n_minimo
         INTEGER :: n_critico
         INTEGER :: stage_1
@@ -39,8 +40,6 @@ MODULE scattersearchtypes
         INTEGER :: use_bestx
         INTEGER, DIMENSION(:), ALLOCATABLE  :: N_UPPER
         INTEGER, DIMENSION(:), ALLOCATABLE  :: N_LOWER
-        TYPE(C_FUNPTR) ::  fobj_mysqp
-        INTEGER :: pass_misqp
     END TYPE local_solver_help_vars
     
     
@@ -111,8 +110,8 @@ MODULE scattersearchtypes
 
     TYPE :: goptions
         INTEGER :: empty 
-        INTEGER :: dim_refset ! -1 si es auto
-        INTEGER :: ndiverse ! -1 si es auto
+        INTEGER :: dim_refset ! -1 is auto
+        INTEGER :: ndiverse ! -1 is auto
         INTEGER :: initiate
         INTEGER :: combination
         INTEGER :: regenerate

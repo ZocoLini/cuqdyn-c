@@ -1,10 +1,11 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#include <stddef.h>
+
 /*
  * These structs mirror the #[repr(C)] definitions in cuqdyn-rs/src/context.rs
- * field for field. A change here needs the same change there; the layout is
- * exercised by comparing_rs_struct_to_c_struct_test on the Rust side.
+ * field for field: a change here needs the same change there.
  */
 
 typedef struct
@@ -48,6 +49,13 @@ typedef struct
     double *weights;
 } CostOptions;
 
+/// Initial condition of the cost. Predictions always start from the first data row.
+typedef enum
+{
+    ESTIMATION_IC_DATA = 0,
+    ESTIMATION_IC_Y0 = 1,
+} EstimationInitialCondition;
+
 typedef struct
 {
     /// 0 = natural parameters, 1 = log parameters.
@@ -57,24 +65,48 @@ typedef struct
     double weak_fraction_threshold;
 } FimConfigOptions;
 
+/// How an MPI run splits its processes over the leave-one-out refits. 0 = auto.
+typedef struct
+{
+    /// Refits running at the same time.
+    int parallel_fits;
+    /// Workers of the SaCeSS run of each of those refits, without its coordinator.
+    int sacess_workers;
+} ParallelOptions;
+
 typedef struct
 {
     Tolerances tolerances;
     OdeExpr ode_expr;
     double time_scaling;
     Y0 y0;
+    int estimation_initial_condition;
     /// Predictive region level; bands are nominally 1 - 2*alp.
     double alp;
     CostOptions cost;
     FimConfigOptions fim;
+    ParallelOptions parallel;
 } CuqdynConf;
 
 typedef void *CuqDynContext;
 
-CuqDynContext init_cuqdyn_context_from_file(const char *filename);
-CuqDynContext get_cuqdyn_context();
+struct SacessConf;
 
-extern CuqdynConf *get_cuqdyn_conf(CuqDynContext context);
-extern void destroy_cuqdyn_context(CuqDynContext context);
+/* Functions of cuqdyn-rs (modules/cuqdyn-rs/src/lib.rs). */
+
+/// Reads the configuration and the optional solver file (or NULL). Returns NULL on error.
+CuqDynContext build_cuqdyn_context_from_file(const char *config, const char *solver_override);
+void destroy_cuqdyn_context(CuqDynContext context);
+CuqdynConf *get_cuqdyn_conf(CuqDynContext context);
+/// Optimiser settings for sacess, borrowed from the context. NULL for a NULL context.
+const struct SacessConf *get_sacess_conf(CuqDynContext context);
+void eval_f_exprs(double t, double *y, double *ydot, double *params, CuqDynContext context);
+/// Copy at most n field offsets into offsets and return the struct size.
+size_t sacess_conf_layout(size_t *offsets, size_t n);
+size_t cuqdyn_conf_layout(size_t *offsets, size_t n);
+
+/// Builds the process-wide context; see build_cuqdyn_context_from_file.
+CuqDynContext init_cuqdyn_context_from_file(const char *config, const char *solver_override);
+CuqDynContext get_cuqdyn_context();
 
 #endif // CONFIG_H

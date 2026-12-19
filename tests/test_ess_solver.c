@@ -21,6 +21,30 @@
 
 #define PARAMETER_TOLERANCE 1
 
+/*
+ * With many ranks each one has too few evaluations for these small problems, so
+ * they are split into groups of this size at most.
+ */
+#define RANKS_PER_GROUP 4
+
+#ifdef MPI
+// Replaces the MPI function to check that a run leaves no message behind.
+int MPI_Comm_free(MPI_Comm *comm)
+{
+    int pending = 0;
+
+    // The messages of the other ranks may take a moment to show up.
+    PMPI_Barrier(*comm);
+    for (int i = 0; i < 1000 && !pending; ++i)
+    {
+        PMPI_Iprobe(MPI_ANY_SOURCE, MPI_ANY_TAG, *comm, &pending, MPI_STATUS_IGNORE);
+    }
+    assert(!pending);
+
+    return PMPI_Comm_free(comm);
+}
+#endif
+
 typedef struct
 {
     const char *model;
@@ -39,9 +63,9 @@ static const Scenario SCENARIOS[] = {
 
 static const int N_SCENARIOS = sizeof(SCENARIOS) / sizeof(SCENARIOS[0]);
 
-static void run_scenario(const Scenario *scenario)
+static void run_scenario(const Scenario *scenario, const EssComm comm)
 {
-    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model));
+    CuqDynContext context = init_cuqdyn_context_from_file(example_conf(scenario->model), NULL);
 
     CuqdynData data;
     assert(read_data_file(example_data(scenario->model), &data) == 0);
@@ -50,13 +74,24 @@ static void run_scenario(const Scenario *scenario)
     SUNMatrix yexp = data.observed_data;
     N_Vector initial_values = copy_matrix_column(yexp, 0, 0, SM_ROWS_D(yexp));
 
-    N_Vector xbest = execute_ess_solver(example_sacess_conf(scenario->model), OUTPUT_PATH, texp, yexp, initial_values,
-                                        NULL, data.observed_idx, ESS_COMM_WORLD);
+    N_Vector xbest = execute_ess_solver(get_sacess_conf(context), OUTPUT_PATH, texp, yexp, initial_values, NULL,
+                                        data.observed_idx, comm);
 
+    int ok = 1;
     for (int i = 0; i < scenario->n_parameters; ++i)
     {
-        assert(fabs(NV_Ith_S(xbest, i) - scenario->expected[i]) < PARAMETER_TOLERANCE);
+        ok = ok && fabs(NV_Ith_S(xbest, i) - scenario->expected[i]) < PARAMETER_TOLERANCE;
     }
+    if (!ok)
+    {
+        fprintf(stderr, "%s: parameters off by more than %g:", scenario->description, (double) PARAMETER_TOLERANCE);
+        for (int i = 0; i < scenario->n_parameters; ++i)
+        {
+            fprintf(stderr, " %g (expected %g)", NV_Ith_S(xbest, i), scenario->expected[i]);
+        }
+        fprintf(stderr, "\n");
+    }
+    assert(ok);
 
     N_VDestroy(xbest);
 
@@ -73,14 +108,18 @@ int main(int argc, char **argv)
 #ifdef MPI
     MPI_Init(&argc, &argv);
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+
+    MPI_Comm group_comm;
+    MPI_Comm_split(MPI_COMM_WORLD, rank / RANKS_PER_GROUP, rank, &group_comm);
 #else
     (void) argc;
     (void) argv;
+    const EssComm group_comm = ESS_COMM_WORLD;
 #endif
 
     for (int i = 0; i < N_SCENARIOS; ++i)
     {
-        run_scenario(&SCENARIOS[i]);
+        run_scenario(&SCENARIOS[i], group_comm);
 
         if (rank == 0)
         {
@@ -89,6 +128,7 @@ int main(int argc, char **argv)
     }
 
 #ifdef MPI
+    MPI_Comm_free(&group_comm);
     MPI_Finalize();
 #endif
 

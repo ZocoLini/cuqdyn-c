@@ -1,12 +1,7 @@
-!#define DETERMINISTIC 0
-
 MODULE funcevalinterface
     USE iso_c_binding
     USE scattersearchtypes
     USE common_functions
-#ifdef DETERMINISTIC
-    USE HDF5   
-#endif       
 CONTAINS
 ! ----------------------------------------------------------------------
 ! SUBROUTINES SSM_EVALFC
@@ -43,7 +38,7 @@ CONTAINS
         end if
         
         ! Adjust to bounds
-        ! A correccion dos bounds está dentro da función de avaliación
+        ! The evaluation function corrects the bounds
         if (nconst > 0) then
             ALLOCATE(nlc(problem1%ineq))
             value1 = callfitnessfunctionfortranopenmp(fitnessfunction, exp1, x, size(x), problem1%XL, problem1%XU, nlc, idopenmp)

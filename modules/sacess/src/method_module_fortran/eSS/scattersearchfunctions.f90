@@ -183,7 +183,7 @@ CONTAINS
             END IF
         END IF
 
-        ! CARGA DE PARAMETROS POR DEFECTO 
+        ! LOAD THE DEFAULT PARAMETERS 
         default1 = ssm_default()
         opts1 = ssm_optset(default1, opts1)
         
@@ -384,8 +384,7 @@ CONTAINS
         TYPE(opts), INTENT(INOUT):: default1, opts1
         INTEGER :: DIMEN(2)
         
-        ! Aquí hai un código para recolocar o campo local da estructura de matlab  opts na última posición da estructura.
-        ! En principio non vexo sentido en fortran
+        ! Matlab moves the local field to the end of opts here. Not needed in Fortran
         IF (opts1%empty .eq. 0) THEN
             default1%empty= opts1%empty 
             if (opts1%useroptions%empty .eq. 0) then
@@ -725,7 +724,7 @@ CONTAINS
           !  mig =  checkcooperativemigrationcriteriacessinner(exp1)
 #endif 
             if (mig .NE. 1) then
-            ! CREAMOS O RECTÁNGULO
+            ! CREATE THE RECTANGLE
             delta= ( z2-z1) / denom
             zv(:,1)=z2
             zv(:,2)=z2+delta
@@ -734,7 +733,7 @@ CONTAINS
             ALLOCATE(aux_zv(size(z2)))
             
             aux_zv=zv(:,2)
-            ! Comprobamos os bounds
+            ! Check the bounds
             typesearch = "LT"
             ALLOCATE(index_result(nvar))
             index_result = compare_multiple_vector(aux_zv,problem1%XL, sizer,typesearch)   
@@ -784,7 +783,7 @@ CONTAINS
                     z2_val=outf%value_penalty
                     n_improve = n_improve+1
                     if ( n_improve .eq. 2 ) then
-                        ! vas haciendo el rectángulo más grande mientras no mejore
+                        ! Two improvements: make the rectangle bigger
                         denom=denom/REAL(2.0d0,SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D))
                         n_improve=0
                     end if
@@ -834,8 +833,7 @@ CONTAINS
         TYPE(opts), INTENT(IN) :: opts1
         INTEGER, INTENT(IN) :: nvar
         INTEGER :: j,i, sizet, error, bench;
-        INTEGER(C_INT) :: openhdf5solutions, getbench
-        !INTEGER(C_INT) :: savehdf5solutions
+        INTEGER(C_INT) :: getbench
         !We generate 5 solutions
         sizet = opts1%globaloptions%ndiverse + 5
         !if (ALLOCATED(solutions)) DEALLOCATE(solutions)
@@ -853,7 +851,7 @@ CONTAINS
             do i = 1, 5
                 CALL random_Vector_5(exp1,temp, nvar, xl_log, xu_log, i)
                 if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0) then
-                        CALL converttonormal2(temp, nvar, opts1%useroptions%log_var )
+                        CALL randomtonormal(exp1, temp)
                 end if
                 solutions(:,i) = temp
             end do
@@ -862,15 +860,13 @@ CONTAINS
             do i = 6, sizet
                 CALL random_Vector_SEED(exp1,temp, nvar, xl_log, xu_log)
                 if (ALLOCATED(opts1 % useroptions % log_var) .and. size(opts1%useroptions%log_var) .GT. 0 ) then
-                        CALL converttonormal2(temp, nvar, opts1%useroptions%log_var )
+                        CALL randomtonormal(exp1, temp)
                 end if
                 solutions(:,i) = temp
             end do
-            
-            !error =  savehdf5solutions(solutions, nvar, sizet)
+
         !else 
   
-            !error = openhdf5solutions(exp1, solutions,nvar,sizet)
               
             
         !end if
@@ -910,7 +906,7 @@ CONTAINS
             do i = 1, 5
                 CALL random_det_Vector_5(temp, nvar, xl_log, xu_log, i, contador, matrixR)
                 if (ALLOCATED(opts1 % useroptions % log_var) .and. size(opts1%useroptions%log_var) .GT. 0) then
-                        CALL converttonormal2(temp, nvar, opts1%useroptions%log_var)
+                        CALL randomtonormal(exp1, temp)
                 end if
                 !CALL all_positive(temp)
                 solutions(:,i) = temp
@@ -921,7 +917,7 @@ CONTAINS
                 CALL random_det_Vector_SEED(temp, nvar, xl_log, xu_log, contador, matrixR)
                 
                 if (ALLOCATED(opts1 % useroptions % log_var) .and. size(opts1%useroptions%log_var) .GT. 0 ) then
-                        CALL converttonormal2(temp, nvar, opts1%useroptions%log_var )
+                        CALL randomtonormal(exp1, temp)
                 end if
                 !CALL all_positive(temp)
                 
@@ -1179,7 +1175,7 @@ CONTAINS
 
                     CALL random_Vector_SEED(exp1,newsolution, nvar, xl_log, xu_log)   
                     if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0 )  &
-                           CALL converttonormal2(newsolution, nvar, opts1%useroptions%log_var)
+                           CALL randomtonormal(exp1, newsolution)
                 else    
                     continueeval = 1
                 end if
@@ -1554,8 +1550,7 @@ CONTAINS
     
 ! ----------------------------------------------------------------------
 ! SUBROUTINES check_duplicated_replace
-! Eliminamos os elementos duplicados do REFSET, ou elementos que esten 
-! moi próximos entre si.
+! Replaces the duplicated or very similar solutions of the REFSET 
 ! ----------------------------------------------------------------------     
     SUBROUTINE check_duplicated_replace (exp1, fitnessfunction, problem1, refset, opts1, parents_index1, parents_index2, &
                         xl_log, xu_log, refset_change, members_update, index1, index2, nfuneval, nvar, nconst )
@@ -1645,7 +1640,7 @@ CONTAINS
                         CALL random_Vector_SEED(exp1,new_refset_member, nvar, xl_log, xu_log)
                         
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0 )  &
-                                CALL converttonormal2(new_refset_member, nvar, opts1%useroptions%log_var)
+                                CALL randomtonormal(exp1, new_refset_member)
                         
                         outfunct = ssm_evalfc(   exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
@@ -1674,7 +1669,7 @@ CONTAINS
             if (ALLOCATED(indvect)) DEALLOCATE(indvect)
             if (ALLOCATED(parents_index1_values_penalty)) DEALLOCATE(parents_index1_values_penalty)
             if (ALLOCATED(parents_index2_values_penalty)) DEALLOCATE(parents_index2_values_penalty)                
-            end do ! Fin bucle interior
+            end do ! End of the inner loop
             
             
     END SUBROUTINE check_duplicated_replace        
@@ -1777,7 +1772,7 @@ CONTAINS
                         CALL random_det_Vector_SEED(new_refset_member, nvar, xl_log, xu_log, contador, matrixR)
                         
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0 )  &
-                                CALL converttonormal2(new_refset_member, nvar, opts1%useroptions%log_var)
+                                CALL randomtonormal(exp1, new_refset_member)
                         
                         outfunct = ssm_evalfc(   exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
@@ -1805,7 +1800,7 @@ CONTAINS
             if (ALLOCATED(indvect)) DEALLOCATE(indvect)
             if (ALLOCATED(parents_index1_values_penalty)) DEALLOCATE(parents_index1_values_penalty)
             if (ALLOCATED(parents_index2_values_penalty)) DEALLOCATE(parents_index2_values_penalty)                
-            end do ! Fin bucle interior
+            end do ! End of the inner loop
             
     END SUBROUTINE check_duplicated_replace_det    
   
@@ -2016,8 +2011,7 @@ CONTAINS
     
 ! ----------------------------------------------------------------------
 ! SUBROUTINES generate_new_comb_matrix
-! Esta funcion crea novas solucion a partir de combinacion e outras operación
-! entre outros membros do REFSET 
+! Creates new solutions by combining members of the REFSET
 ! ----------------------------------------------------------------------     
     SUBROUTINE generate_new_comb_matrix(exp1, new_comb, ppp, MaxSubSet, nrand, v1,v2,v3)
         IMPLICIT NONE
@@ -2113,7 +2107,7 @@ CONTAINS
     
 ! ----------------------------------------------------------------------
 ! SUBROUTINES update_candidateset_with_new_comb
-! Avaliase a soluci�ns xeradas, e se melloran a solucion pai, sustituese
+! Evaluates the new solutions, and replaces the parent if they are better
 ! ----------------------------------------------------------------------      
     SUBROUTINE update_candidateset_with_new_comb( exp1,opts1, fitnessfunction,problem1,new_comb,candidateset,childset, &
             candidate_update, members_update,MaxSubSet2,nrand,nconst,nfuneval,counter, index )
@@ -2238,7 +2232,7 @@ CONTAINS
         CHARACTER(len = 2) :: typesearch
         INTEGER :: auxsize
         
-            ! Extraemos los indices de 
+            ! Solutions that satisfy the constraints 
             ALLOCATE(index_result(size(refset%penalty)))
             typesearch = "LT"
             index_result = compare_vector(refset%penalty, opts1%useroptions%tolc, typesearch, auxsize)
@@ -2246,7 +2240,7 @@ CONTAINS
             call index_of_ones(index_result, gg)
             CALL reajust_index(gg)
             DEALLOCATE(index_result)
-            ! indice de los valores de penalty que son menores que la tolerancia de las restricciones
+            ! The best of them
             if (ALLOCATED(gg)) then
                 ALLOCATE(temp(size(gg)))
                 temp(1: size(gg)) = refset%fpen(gg)
@@ -2324,8 +2318,7 @@ CONTAINS
     
 ! ----------------------------------------------------------------------
 ! SUBROUTINES remove_possible_stuck_members_in_refset
-! Esta funcion elimina solucion que estan estacadas e non melloran en X
-! solucions
+! Replaces the solutions that have not improved in many iterations
 ! ----------------------------------------------------------------------      
     SUBROUTINE remove_possible_stuck_members_in_refset(problem1, opts1, exp1, fitnessfunction, nconst, &
                         refset, refset_change,nfuneval, nvar, xl_log, xu_log )
@@ -2369,7 +2362,7 @@ CONTAINS
                         ALLOCATE(new_refset_member(nvar))
                         CALL random_Vector_SEED(exp1,new_refset_member, nvar, xl_log, xu_log)
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0)  &
-                                CALL converttonormal2(new_refset_member, nvar, opts1%useroptions%log_var)
+                                CALL randomtonormal(exp1, new_refset_member)
                         outfunct = ssm_evalfc(exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
                         if (outfunct%include .eq. 1) then
@@ -2444,7 +2437,7 @@ CONTAINS
                         
                         CALL random_det_Vector_SEED(new_refset_member, nvar, xl_log, xu_log, contador, matrixR)
                         if (ALLOCATED(opts1%useroptions%log_var) .and. size(opts1%useroptions%log_var) .GT. 0)  &
-                                CALL converttonormal2(new_refset_member, nvar, opts1%useroptions%log_var)
+                                CALL randomtonormal(exp1, new_refset_member)
                         outfunct = ssm_evalfc(exp1, fitnessfunction, new_refset_member, problem1, opts1, nconst, 0)
                         nfuneval = nfuneval + 1
                         if (outfunct%include .eq. 1) then
@@ -2841,14 +2834,7 @@ CONTAINS
                 end if
             end if
 
-            if (((problem1 % int_var + problem1 % bin_var) > 0) .AND. (opts1 % localoptions % solver .NE. '') &
-                .AND. (opts1 % localoptions % solver .EQ. 'misqp')) then
-                PRINT *, "For problems with integer and/or binary variables you must use MISQP as a local solver"
-                PRINT *, "EXITING"
-                CALL EXIT(status)
-            end if
-
-            ! --- COMPROBAMOS O ESTADO DOS PARÁMETROS DO LOCAL SOLVER N2FB, QUEDA PENDENTE
+            ! --- CHECK THE PARAMETERS OF THE LOCAL SOLVER N2FB (PENDING)
             if ((opts1 % localoptions % solver .EQ. 'nf2b') .OR. (opts1 % localoptions % solver .EQ. 'dnf2b')) then
                 if (opts1 % localoptions % extrap % empty .eq. 0) then
                     PRINT *, "nf2d or dnf2b require 3 output arguments\n"

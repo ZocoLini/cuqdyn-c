@@ -5,7 +5,6 @@
  * program: print screens, files logs, matlab files generation etc.
  */
 
-#include <hdf5.h>
 #include <method_module/common_solver_operations.h>
 #include <method_module/structure_paralleltestbed.h>
 #include <output/read_a_file_line_by_line.h>
@@ -17,11 +16,6 @@
 #ifdef MPI
         #include <mpi.h>
 #endif
-
-void printtranslationmassage() {
-    printf("* TRANSLATION ENABLED: logarithmic space is enabled and there are negative values in the bounds\n");
-}
-
 
 /**
  * @brief this procedure initialize the differents output files of the program.

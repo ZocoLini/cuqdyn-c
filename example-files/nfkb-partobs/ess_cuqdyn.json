@@ -1,0 +1,51 @@
+{
+  "problem": {
+    "name": "nfkb-partobs",
+    "description": "NF-kB, partially observed: 15 states, 10 of them measured. 20000 evaluations, as run_NFKB_example_CUQDyn1plus.m. The local solver is nl2sol.dn2gb, with the Jacobian from CVODES, and evalmax is 100 * n_params.",
+    "ode_expr": ["nfkb"],
+    "cvodes_tolerances": {
+      "rtol": 1e-6,
+      "atol": [1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8, 1e-8]
+    },
+    "bounds": {
+      "lb": [0.05, 0.02, 0.01, 0.1, 0.01, 5e-08, 1e-05, 4e-05, 0.05, 1e-05, 2e-06, 5e-08, 1e-05, 4e-05, 0.05, 3e-05, 0.00025, 0.01, 0.00015, 2.5e-06, 1.25e-05, 0.5, 0.00025, 0.001, 0.0001, 5e-05, 5e-08, 1e-05, 4e-05],
+      "ub": [2, 0.8, 0.4, 4, 0.4, 2e-06, 0.0004, 0.0016, 2, 0.0004, 8e-05, 2e-06, 0.0004, 0.0016, 2, 0.0012, 0.01, 0.4, 0.006, 0.0001, 0.0005, 20, 0.01, 0.04, 0.004, 0.002, 2e-06, 0.0004, 0.0016]
+    },
+    "init_solutions": [
+      [0.4, 0.16, 0.08, 0.8, 0.08, 4e-07, 8e-05, 0.00032, 0.4, 8e-05, 1.6e-05, 4e-07, 8e-05, 0.00032, 0.4, 0.00024, 0.002, 0.08, 0.0012, 2e-05, 0.0001, 4, 0.002, 0.008, 0.0008, 0.0004, 4e-07, 8e-05, 0.00032]
+    ]
+  },
+  "cuqdyn-c_options": {
+    "alp": 0.05,
+    "cost": {
+      "residual_model": "known_sigma",
+      "sigma": [0.00094846778027688871, 2.1338839048470216e-06, 0.0090361824707361881, 1.4079926168460627e-06, 3.1078212550688467e-06, 0.009547673575112367, 23.636487353029906, 0.0095476735752319849, 0.0030368837161830675, 0.0095476735752319849]
+    }
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "stopping_criteria": {
+        "maxevaluation": 20000,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "nl2sol.dn2gb",
+        "tol": 2,
+        "evalmax": 2900,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    }
+  }
+}

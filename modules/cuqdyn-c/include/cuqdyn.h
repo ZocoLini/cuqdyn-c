@@ -62,7 +62,7 @@ typedef struct
 
 CuqdynResult *create_cuqdyn_result(void);
 void destroy_cuqdyn_result(CuqdynResult *result);
-CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, const char *output_file);
+CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file);
 
 typedef struct
 {

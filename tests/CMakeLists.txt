@@ -4,8 +4,8 @@ set(CUQDYN_TEST_SANITIZER_ENV
     "UBSAN_OPTIONS=print_stacktrace=1"
 )
 
-set(CUQDYN_MPI_TESTS test_ess_solver test_cuqdyn_algo)
-set(CUQDYN_MPI_NPROCS 1 3 17 32)
+set(CUQDYN_MPI_TESTS test_ess_solver test_random_scale test_cuqdyn_algo)
+set(CUQDYN_MPI_NPROCS 1 4 17 32)
 
 if(CUQDYN_MPI)
     find_package(MPI REQUIRED COMPONENTS C)
@@ -19,15 +19,22 @@ foreach(
     test_get_matrix_cols_median
     test_ess_solver
     test_ess_obj_function
+    test_nl2sol
+    test_dhc
+    test_random_scale
     test_cuqdyn_algo
     test_context_and_config
+    test_example_configs
+    test_config_errors
 )
     add_executable(${test_name} ${test_name}.c)
     target_link_libraries(${test_name} cuqdyn-c)
     target_compile_options(${test_name} PRIVATE -O0 -g -UNDEBUG)
     target_compile_definitions(
         ${test_name}
-        PRIVATE EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/example-files"
+        PRIVATE
+            EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/example-files"
+            TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     )
 
     set(registered)
@@ -57,7 +64,73 @@ foreach(
     endif()
 endforeach()
 
+# test_random_scale looks at the solutions that sacess generates
+target_link_options(
+    test_random_scale
+    PRIVATE
+        "LINKER:--wrap=randomtonormal_"
+        "LINKER:--wrap=__common_functions_MOD_random_vector_seed"
+        "LINKER:--wrap=__common_functions_MOD_random_vector_5"
+)
+
+# test_nl2sol counts the calls of the library to obj_jacobian
+if(NOT CUQDYN_MPI)
+    target_link_options(test_nl2sol PRIVATE "LINKER:--wrap=obj_jacobian")
+endif()
+
 add_test(
     NAME test_module_version
     COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/test_module_version.sh
 )
+
+set(cli_conf ess_cuqdyn.json)
+if(CUQDYN_MPI)
+    set(cli_conf sacess_cuqdyn.json)
+    set(cli_launch
+        ${MPIEXEC_EXECUTABLE}
+        ${MPIEXEC_NUMPROC_FLAG}
+        4
+        --oversubscribe
+    )
+endif()
+add_test(
+    NAME test_output_dir
+    COMMAND
+        bash ${CMAKE_CURRENT_SOURCE_DIR}/test_output_dir.sh
+        ${CMAKE_SOURCE_DIR}/example-files/logistic ${cli_conf} ${cli_launch}
+        $<TARGET_FILE:cli>
+)
+add_test(
+    NAME test_process_split
+    COMMAND
+        bash ${CMAKE_CURRENT_SOURCE_DIR}/test_process_split.sh
+        ${CMAKE_SOURCE_DIR}/example-files/logistic ${cli_conf} ${cli_launch}
+        $<TARGET_FILE:cli>
+)
+if(CUQDYN_SANITIZE)
+    set_tests_properties(
+        test_output_dir
+        test_process_split
+        PROPERTIES ENVIRONMENT "${CUQDYN_TEST_SANITIZER_ENV}"
+    )
+endif()
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(
+        NAME test_converter
+        COMMAND
+            ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_converter.py
+            ${CMAKE_SOURCE_DIR}
+    )
+endif()
+
+# Only in the serial build: both builds would use the same directory.
+find_program(CARGO cargo)
+if(CARGO AND NOT CUQDYN_MPI)
+    add_test(
+        NAME cuqdyn_rs_cargo_test
+        COMMAND ${CARGO} test --release --locked
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/modules/cuqdyn-rs
+    )
+endif()

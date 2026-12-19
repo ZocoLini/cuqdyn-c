@@ -1,0 +1,53 @@
+{
+  "problem": {
+    "name": "linear-cascade-partobs",
+    "description": "Two-state linear cascade, partially observed: only the last state (y1) is measured and y0 stays hidden. It has an analytic solution, which makes it the cheapest end-to-end check. The local solver is nl2sol.dn2gb, with the Jacobian from CVODES, and evalmax is 100 * n_params.",
+    "ode_expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1"],
+    "cvodes_tolerances": {
+      "rtol": 1e-9,
+      "atol": [1e-11, 1e-11]
+    },
+    "bounds": {
+      "lb": [0.070, 0.024],
+      "ub": [1.050, 0.360]
+    },
+    "init_solutions": [
+      [0.2625, 0.162]
+    ],
+    "y0": [10, 0]
+  },
+  "cuqdyn-c_options": {
+    "alp": 0.025,
+    "estimation_initial_condition": "y0",
+    "cost": {
+      "residual_model": "known_sigma",
+      "sigma": [0.1759373985003693]
+    }
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "stopping_criteria": {
+        "maxevaluation": 1000,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "nl2sol.dn2gb",
+        "tol": 2,
+        "evalmax": 200,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    }
+  }
+}

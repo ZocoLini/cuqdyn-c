@@ -1,3 +1,4 @@
+#include <float.h>
 #include <functions.h>
 #include <math.h>
 #include <method_module/structure_paralleltestbed.h>
@@ -11,8 +12,6 @@
 #include "cuqdyn.h"
 #include "ode_solver.h"
 #include "sundials/sundials_types.h"
-
-extern void eval_f_exprs(sunrealtype t, sunrealtype *y, sunrealtype *ydot, sunrealtype *params, CuqDynContext context);
 
 int ode_model_fun(sunrealtype t, N_Vector y, N_Vector ydot, void *user_data)
 {
@@ -86,6 +85,8 @@ sunrealtype cuqdyn_residual_weight(const CostOptions *cost, const int observed_s
  * the data actually measures, weight the residuals, and sum their squares.
  * When every state is observed this reduces to the plain sum of squared
  * residuals, which is the original CUQDyn1 objective.
+ *
+ * A point that cannot be evaluated costs DBL_MAX, and the optimiser drops it.
  */
 void *obj_func(double *x, void *data)
 {
@@ -110,32 +111,25 @@ void *obj_func(double *x, void *data)
 
     const sunrealtype t0 = NV_Ith_S(texp, 0);
 
-    TransposedStates result = solve_ode(parameters, exptotal->initial_values, t0, texp, NULL);
-    if (result == NULL)
-    {
-        fprintf(stderr, "ERROR: the ODE solver failed inside the objective function\n");
-        exit(-1);
-    }
-
-    const long cols = SM_COLUMNS_D(result);
-    const long available = SM_ROWS_D(result);
-
     // Rows of yexp are the measured states; observed_idx says where each one
     // sits in the ODE solution.
     const long n_obs = SM_ROWS_D(exptotal->yexp);
-
-    if (SM_COLUMNS_D(exptotal->yexp) != cols)
-    {
-        fprintf(stderr, "ERROR: yexp has %ld time points but the ODE result has %ld\n", SM_COLUMNS_D(exptotal->yexp),
-                cols);
-        exit(-1);
-    }
+    const long cols = SM_COLUMNS_D(exptotal->yexp);
 
     double *J = malloc(sizeof(double));
     *J = 0.0;
     double *R = malloc(sizeof(double) * n_obs * cols);
 
-    for (long j = 0; j < n_obs; ++j)
+    TransposedStates result = solve_ode(parameters, exptotal->initial_values, t0, texp, NULL);
+    const long available = result != NULL ? SM_ROWS_D(result) : 0;
+
+    if (result != NULL && SM_COLUMNS_D(result) != cols)
+    {
+        fprintf(stderr, "ERROR: yexp has %ld time points but the ODE result has %ld\n", cols, SM_COLUMNS_D(result));
+        exit(-1);
+    }
+
+    for (long j = 0; result != NULL && j < n_obs; ++j)
     {
         const long state = exptotal->observed_idx[j];
 
@@ -157,6 +151,15 @@ void *obj_func(double *x, void *data)
         }
     }
 
+    if (result == NULL || !isfinite(*J))
+    {
+        *J = DBL_MAX;
+        for (long k = 0; k < n_obs * cols; ++k)
+        {
+            R[k] = DBL_MAX;
+        }
+    }
+
     res->size_j = 1;
     res->J = J;
     res->value = *J;
@@ -168,7 +171,66 @@ void *obj_func(double *x, void *data)
 
     N_VDestroy(parameters);
     N_VDestroy(texp);
-    SUNMatDestroy(result);
+    if (result != NULL)
+    {
+        SUNMatDestroy(result);
+    }
 
     return res;
+}
+
+int obj_jacobian(double *x, void *data, double *dr)
+{
+    CuqdynConf *conf = get_cuqdyn_conf(get_cuqdyn_context());
+    experiment_total *exptotal = data;
+    const int n_params = conf->ode_expr.p_count;
+    const long n_obs = SM_ROWS_D(exptotal->yexp);
+    const long cols = SM_COLUMNS_D(exptotal->yexp);
+
+    // CVODES has no step for a parameter that is zero. Finite differences do it better.
+    const experiment_benchmark *bench = &exptotal->test.bench;
+    for (int p = 0; p < n_params; ++p)
+    {
+        const double range = bench->max_dom[p] - bench->min_dom[p];
+        if (range > 0.0 && fabs(x[p]) <= DBL_EPSILON * range)
+        {
+            return 1;
+        }
+    }
+
+    // A copy, because CVODES changes the parameters while it integrates.
+    N_Vector parameters = New_Serial(n_params);
+    memcpy(NV_DATA_S(parameters), x, n_params * sizeof(sunrealtype));
+
+    Sensitivities sensitivities = {0};
+    TransposedStates result = solve_ode(parameters, exptotal->initial_values, NV_Ith_S(exptotal->texp, 0),
+                                        exptotal->texp, &sensitivities);
+    N_VDestroy(parameters);
+
+    if (result == NULL)
+    {
+        return 1;
+    }
+
+    int failed = 0;
+    for (int p = 0; p < n_params; ++p)
+    {
+        for (long j = 0; j < n_obs; ++j)
+        {
+            const sunrealtype weight = cuqdyn_residual_weight(&conf->cost, (int) j);
+
+            for (long i = 0; i < cols; ++i)
+            {
+                const double value = weight * sensitivity_at(sensitivities, exptotal->observed_idx[j], i, p);
+
+                dr[p * n_obs * cols + j * cols + i] = value;
+                failed |= !isfinite(value);
+            }
+        }
+    }
+
+    destroy_sensitivities(sensitivities);
+    SUNMatDestroy(result);
+
+    return failed;
 }

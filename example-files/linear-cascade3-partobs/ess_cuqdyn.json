@@ -1,0 +1,53 @@
+{
+  "problem": {
+    "name": "linear-cascade3-partobs",
+    "description": "Three-state linear cascade, partially observed: only the last state (y2) is measured, y0 and y1 stay hidden. Two hidden states behind one measurement make it the stress test of the delta method. n_params * 700 evaluations, as diagnose_LinearCascade3_known_truth.m. The bounds leave both orderings of k1 and k2 reachable on purpose: measuring only the last state, both fit the data equally well with very different hidden states, so the seed decides which one a run finds. The FIM has full rank either way, because the ambiguity is discrete. The local solver is nl2sol.dn2gb, with the Jacobian from CVODES, and evalmax is 100 * n_params.",
+    "ode_expr": ["0 - p0 * y0", "p0 * y0 - p1 * y1", "p1 * y1 - p2 * y2"],
+    "cvodes_tolerances": {
+      "rtol": 1e-7,
+      "atol": [1e-9, 1e-9, 1e-9]
+    },
+    "bounds": {
+      "lb": [0.0675, 0.024, 0.00825],
+      "ub": [1.8000, 0.640, 0.22000]
+    },
+    "init_solutions": [
+      [0.3150, 0.200, 0.07700]
+    ],
+    "y0": [10, 0, 0]
+  },
+  "cuqdyn-c_options": {
+    "alp": 0.025,
+    "estimation_initial_condition": "y0",
+    "cost": {
+      "residual_model": "known_sigma",
+      "sigma": [0.286526506526479]
+    }
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "stopping_criteria": {
+        "maxevaluation": 2100,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "nl2sol.dn2gb",
+        "tol": 2,
+        "evalmax": 300,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    }
+  }
+}

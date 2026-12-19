@@ -4,6 +4,7 @@ file(GLOB LIB_SRC CONFIGURE_DEPENDS src/*.c)
 
 add_library(cuqdyn-c ${LIB_SRC})
 add_dependencies(cuqdyn-c rust_lib cuqdyn_c_version)
+target_compile_options(cuqdyn-c PRIVATE -Werror=implicit-function-declaration)
 
 if(CUQDYN_MPI)
     target_compile_definitions(cuqdyn-c PUBLIC MPI)

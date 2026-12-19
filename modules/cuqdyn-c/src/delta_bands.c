@@ -101,6 +101,23 @@ void conformal_only_bands(SUNMatrix q_low_base, SUNMatrix q_up_base, const long 
     start_from_base(q_low_base, q_up_base, m, n_states, hybrid_out);
 }
 
+// Same length and values.
+static int same_vector(N_Vector a, N_Vector b)
+{
+    if (NV_LENGTH_S(a) != NV_LENGTH_S(b))
+    {
+        return 0;
+    }
+    for (long i = 0; i < NV_LENGTH_S(a); ++i)
+    {
+        if (NV_Ith_S(a, i) != NV_Ith_S(b, i))
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 void destroy_uq_bands(UqBands *bands)
 {
     if (bands == NULL)
@@ -115,10 +132,10 @@ void destroy_uq_bands(UqBands *bands)
     *bands = (UqBands) {0};
 }
 
-int delta_method_bands(N_Vector parameters, N_Vector initial_condition, const sunrealtype t0, N_Vector times,
-                       TransposedStates media_tot, ObservedData observed_data, const int *observed_idx, const int n_obs,
-                       SUNMatrix loo_params, SUNMatrix q_low_base, SUNMatrix q_up_base, UqBands *fim_out,
-                       UqBands *hybrid_out)
+int delta_method_bands(N_Vector parameters, N_Vector estimation_condition, N_Vector initial_condition,
+                       const sunrealtype t0, N_Vector times, TransposedStates media_tot, ObservedData observed_data,
+                       const int *observed_idx, const int n_obs, SUNMatrix loo_params, SUNMatrix q_low_base,
+                       SUNMatrix q_up_base, UqBands *fim_out, UqBands *hybrid_out)
 {
     const CuqdynConf *conf = get_cuqdyn_conf(get_cuqdyn_context());
     const long n_states = conf->ode_expr.y_count;
@@ -140,6 +157,27 @@ int delta_method_bands(N_Vector parameters, N_Vector initial_condition, const su
     }
     SUNMatDestroy(states); // media_tot already holds the trajectory
 
+    // The FIM is the curvature of the cost, so it starts where the estimation does.
+    TransposedStates fit_states = media_tot;
+    Sensitivities fit_sensitivities = sensitivities;
+    const int own_fit = !same_vector(estimation_condition, initial_condition);
+    if (own_fit)
+    {
+        // Residuals from a plain solve, as media_tot; the sensitivities need their own.
+        fit_sensitivities = (Sensitivities) {0};
+        fit_states = solve_ode(parameters, estimation_condition, t0, times, NULL);
+        TransposedStates with_sensitivities =
+                fit_states == NULL ? NULL : solve_ode(parameters, estimation_condition, t0, times, &fit_sensitivities);
+        if (with_sensitivities == NULL)
+        {
+            fprintf(stderr, "ERROR: could not integrate from the estimation initial condition\n");
+            SUNMatDestroy(fit_states);
+            destroy_sensitivities(sensitivities);
+            return 1;
+        }
+        SUNMatDestroy(with_sensitivities);
+    }
+
     // Jacobian of the weighted residuals. Matlab flattens the m x n_obs block
     // column-major, so residual row i + m*j belongs to time i, observed state j.
     SUNMatrix jacobian = NewDenseMatrix(m * n_obs, n_params);
@@ -154,12 +192,18 @@ int delta_method_bands(N_Vector parameters, N_Vector initial_condition, const su
         {
             for (int p = 0; p < n_params; ++p)
             {
-                SM_ELEMENT_D(jacobian, i + m * j, p) = sensitivity_at(sensitivities, state, i, p) * weight;
+                SM_ELEMENT_D(jacobian, i + m * j, p) = sensitivity_at(fit_sensitivities, state, i, p) * weight;
             }
 
             weighted_residuals[i + m * j] =
-                    (SM_ELEMENT_D(media_tot, state, i) - SM_ELEMENT_D(observed_data, j, i)) * weight;
+                    (SM_ELEMENT_D(fit_states, state, i) - SM_ELEMENT_D(observed_data, j, i)) * weight;
         }
+    }
+
+    if (own_fit)
+    {
+        SUNMatDestroy(fit_states);
+        destroy_sensitivities(fit_sensitivities);
     }
 
     const double sigma2 = cuqdyn_residual_variance(weighted_residuals, m * n_obs, n_params,

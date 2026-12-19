@@ -94,37 +94,6 @@ double callfitnessfunction_(void *(*fitnessfunction)(double*, void *), void *exp
 }
 
 
-void translation( double *X, double *transconst, int size ) {
-	int i;
-
-	for (i=0;i<size;i++) {
-		if ( transconst[i] != 0.0 ) {
-			X[i] = X[i] + transconst[i];
-		}
-	}
-}
-
-void detranslation( double *X, double *transconst, int size ) {
-        int i;
-
-        for (i=0;i<size;i++) {
-                if ( transconst[i] != 0.0 ) {
-                        X[i] = X[i] - transconst[i];
-                }
-        }
-}
-
-void detranslationinterface_( double *U, void *exp1_ ) {
-    experiment_total *exp1;
-
-
-
-    exp1 = (experiment_total *) exp1_;
-    if  (exp1->test.bench.translation == 1) detranslation( U, exp1->execution.transconst, exp1->test.bench.dim );
-
-}
-
-
 double callfitnessfunctionfortran_(void *(*fitnessfunction)(double*, void *), void *exp1_, double *U, int *D, double *Xl, double *Xm,double*nlc) {
     experiment_total *exp1;
     int i;
@@ -138,8 +107,6 @@ double callfitnessfunctionfortran_(void *(*fitnessfunction)(double*, void *), vo
 
     DE_correction_bounds2(U, *D, Xl, Xm);
 
-    if  (exp1->test.bench.translation == 1) detranslation( U, exp1->execution.transconst, exp1->test.bench.dim );
-
     res = (output_function *) fitnessfunction(U, & (exp1[0]) );
     
     if (res->g != NULL ) {
@@ -148,8 +115,6 @@ double callfitnessfunctionfortran_(void *(*fitnessfunction)(double*, void *), vo
         }
     }
             
-    if  (exp1->test.bench.translation == 1) translation( U, exp1->execution.transconst, exp1->test.bench.dim );
-
     value = res->value;
     
     
@@ -175,18 +140,12 @@ double callfitnessfunctionfortranopenmp_(void *(*fitnessfunction)(double*, void 
 
 
     
-    if  (exp1->test.bench.translation == 1) {
-	detranslation( U, exp1->execution.transconst, exp1->test.bench.dim );
-    }
-
     res = (output_function *) fitnessfunction(U, &(exp1[*idp]));
     if (res->g != NULL ) {
         for (i=0;i<(exp1[0].test.ineq+exp1[0].test.neq);i++) {
                 nlc[i] = res->g[i];
         }
     }
-
-    if  (exp1->test.bench.translation == 1) translation( U, exp1->execution.transconst, exp1->test.bench.dim );
 
     value=res->value;
 
@@ -210,8 +169,6 @@ double callfitnessfunctionfortranopenmp2_(void *(*fitnessfunction)(double*, void
     
     exp1 = (experiment_total *) exp1_;
 
-    if  (exp1->test.bench.translation == 1)  detranslation( U, exp1->execution.transconst, exp1->test.bench.dim );
-
 
     res = (output_function *) fitnessfunction(U, &(exp1[*idp]));
    
@@ -221,7 +178,6 @@ double callfitnessfunctionfortranopenmp2_(void *(*fitnessfunction)(double*, void
         }
     }
 
-    if  (exp1->test.bench.translation == 1)  translation( U, exp1->execution.transconst, exp1->test.bench.dim );
     value=res->value;
 
     deallocateoutputfunction_(res,exp1);

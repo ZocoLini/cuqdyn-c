@@ -39,9 +39,9 @@ void conformal_bands(MatrixArray media_matrix, SUNMatrix resid_loo, const int *o
  * non-zero return means one of them kept the conformal base, with its cov_p and
  * std_y left NULL.
  */
-int delta_method_bands(N_Vector parameters, N_Vector initial_condition, sunrealtype t0, N_Vector times,
-                       TransposedStates media_tot, ObservedData observed_data, const int *observed_idx, int n_obs,
-                       SUNMatrix loo_params, SUNMatrix q_low_base, SUNMatrix q_up_base, UqBands *fim_out,
+int delta_method_bands(N_Vector parameters, N_Vector estimation_condition, N_Vector initial_condition, sunrealtype t0,
+                       N_Vector times, TransposedStates media_tot, ObservedData observed_data, const int *observed_idx,
+                       int n_obs, SUNMatrix loo_params, SUNMatrix q_low_base, SUNMatrix q_up_base, UqBands *fim_out,
                        UqBands *hybrid_out);
 
 /// Both varieties as the conformal base alone, with no covariance propagated.

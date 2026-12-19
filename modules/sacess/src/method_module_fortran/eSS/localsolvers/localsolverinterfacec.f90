@@ -2,7 +2,6 @@ MODULE localsolverinterfacec
     USE iso_c_binding
     USE scattersearchtypes
     USE common_functions
-    USE misqp_interface
     USE qsort_module
     USE funcevalinterface
     USE dhc_mod

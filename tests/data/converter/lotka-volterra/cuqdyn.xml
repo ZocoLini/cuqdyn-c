@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cuqdyn-config>
+    <tolerances>
+        <rtol>1e-6</rtol>
+        <atol>1e-8, 1e-8</atol>
+    </tolerances>
+    <ode_expr y_count="2" p_count="4">
+        lotka-volterra
+    </ode_expr>
+    <!-- as CUQDyn/Matlab/Lotka-Volterra/CUQDyn1.m: alp = 0.05 -->
+    <alp>0.05</alp>
+</cuqdyn-config>

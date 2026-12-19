@@ -1,6 +1,10 @@
 #include <method_module/structure_paralleltestbed.h>
 
-void logandtranslation_(void *);
+void set_random_scales(experiment_total *);
+
+void randombounds_(void *, double *, double *);
+
+void randomtonormal_(void *, double *);
 
 double calcSD(double , double *, int ) ;
 
@@ -50,11 +54,7 @@ void insert_matrix_tabu_list(double *, double *, int, int, int);
 
 void converttonormal_(double *, int *);
 
-void converttonormal2_(double *, int *, int *);
-
 void converttolog_(double *, int *);
-
-void converttolog2_(double *, int *, int *);
 
 int allocatematrixdouble_(double *, int *, int *);
 

@@ -6,8 +6,9 @@ edition = "2018"
 [dependencies]
 fee = { version = "0.3.0" }
 getset = { version = "0.1.5" }
-serde = { version = "*" }
-serde-xml-rs = { version = "0.8.1"}
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_path_to_error = { version = "0.1" }
 
 [dev-dependencies]
 criterion = { version = "0.5.1" }

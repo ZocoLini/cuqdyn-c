@@ -1,0 +1,50 @@
+{
+  "problem": {
+    "name": "alpha-pinene-partobs",
+    "description": "Alpha-pinene, partially observed: y0 to y3 are measured and y4 stays hidden. As EXAMPLES/AP/run_AP_CUQDyn1Plus_partobs_example.m: 90% bands, n_params * 2000 evaluations (its HybridCov twin uses n_params * 4000), unweighted cost. The bounds are the true parameters (5.93e-5, 2.96e-5, 2.05e-5, 2.75e-4, 4.0e-5) times 0.05 and 5, and the initial solution is 0.8 times them. The local solver is nl2sol.dn2gb, with the Jacobian from CVODES, and evalmax is 100 * n_params.",
+    "ode_expr": ["alpha-pinene"],
+    "cvodes_tolerances": {
+      "rtol": 1e-6,
+      "atol": [1e-8, 1e-8, 1e-8, 1e-8, 1e-8]
+    },
+    "bounds": {
+      "lb": [2.965e-06, 1.48e-06, 1.025e-06, 1.375e-05, 2.0e-06],
+      "ub": [2.965e-04, 1.48e-04, 1.025e-04, 1.375e-03, 2.0e-04]
+    },
+    "init_solutions": [
+      [4.744e-05, 2.368e-05, 1.64e-05, 2.2e-04, 3.2e-05]
+    ]
+  },
+  "cuqdyn-c_options": {
+    "alp": 0.05,
+    "cost": {
+      "residual_model": "none"
+    }
+  },
+  "opt_solver": {
+    "run": {
+      "log_scale": 1,
+      "output": 0,
+      "verbose": 1,
+      "stopping_criteria": {
+        "maxevaluation": 1e4,
+        "maxtime": 1e10
+      }
+    },
+    "method": {
+      "global_search": {
+        "solver": "eSS_seq",
+        "dim_pop": "auto"
+      },
+      "local_options": {
+        "solver": "nl2sol.dn2gb",
+        "tol": 2,
+        "evalmax": 500,
+        "iterprint": 0,
+        "n1": 1,
+        "n2": 10,
+        "balance": 0.25
+      }
+    }
+  }
+}

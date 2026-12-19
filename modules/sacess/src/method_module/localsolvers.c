@@ -6,8 +6,9 @@
  */
 
 
-#include <include_amigo/AMIGO_problem.h>
+#include <float.h>
 #include <limits.h>
+#include <math.h>
 #include <method_module/common_solver_operations.h>
 #include <method_module/eSS/parallel_functions_cooperative_eSS.h>
 #include <method_module/structure_paralleltestbed.h>
@@ -16,8 +17,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "include_amigo/AMIGO_pe.h"
 #include "method_module/evaluationinterface.h"
+
+// The nl2sol routines (src_nl2sol). local_solvers.h does not match them.
+void divset_(int *alg, int *iv, int *liv, int *lv, double *v);
+void dn2gb_(int *n, int *p, double *x, double *b, int *iv, int *liv, int *lv, double *v, int *ui, double *ur,
+            void *data, int *nproc, void *(*fitnessfunction)(double *, void *));
 #ifdef MPI
 #include <mpi.h>
 #endif
@@ -25,233 +30,255 @@
 #include <omp.h>
 #endif
 
+/// Relative step of the finite differences, well above the tolerances of the ODE
+#define NL2SOL_RELATIVE_STEP 3.1623e-4
+
+/// State of one nl2sol run. The Fortran code passes it to calcr_ and calcj_
+typedef struct {
+    experiment_total *exp;
+    void *(*fitnessfunction)(double *, void *);
+    int use_jacobian;
+    long maxevals;
+    const double *bounds;
+    /// Last point evaluated with success and its residuals.
+    double *last_x;
+    double *last_r;
+    int has_last;
+    /// Best point of the run, the one that is returned.
+    double *best_x;
+    double best_cost;
+} nl2sol_run;
+
+/// Residuals at x. Returns 0 if the model cannot be evaluated there.
+static int nl2sol_residuals(nl2sol_run *run, double *x, int n, int p, double *r) {
+    int i, valid;
+    double cost = 0.0;
+    output_function *res;
+
+    run->exp->execution.inner_ls_evals++;
+    res = (output_function *) run->fitnessfunction(x, (void *) run->exp);
+
+    valid = res->size_r == n && isfinite(res->value) && res->value < DBL_MAX;
+    for (i = 0; valid && i < n; i++) {
+        r[i] = res->R[i];
+        cost += r[i] * r[i];
+        valid = isfinite(r[i]);
+    }
+    deallocateoutputfunction_(res, run->exp);
+
+    if (valid && cost < run->best_cost) {
+        run->best_cost = cost;
+        memcpy(run->best_x, x, p * sizeof(double));
+    }
+    return valid;
+}
+
+static int nl2sol_no_evaluations_left(const nl2sol_run *run) {
+    return run->exp->execution.inner_ls_evals >= run->maxevals;
+}
+
+/// Finite differences, with the steps inside the bounds. Returns 0 if they fail
+static int nl2sol_finite_differences(nl2sol_run *run, const double *x, int n, int p, double *dr) {
+    int i, k, valid = 1;
+    double *point = (double *) malloc(p * sizeof(double));
+    const double *r = run->last_r;
+
+    memcpy(point, x, p * sizeof(double));
+    for (k = 0; valid && k < p; k++) {
+        double *column = dr + (size_t) k * n;
+        const double lower = run->bounds[2 * k];
+        const double upper = run->bounds[2 * k + 1];
+        const double size = fabs(x[k]);
+        // A zero does not say how big the parameter is, so it is taken from the bounds
+        const int zero = size <= DBL_EPSILON * (upper - lower);
+        double step = NL2SOL_RELATIVE_STEP * (zero ? 1e-3 * (upper - lower) : size);
+
+        if (upper <= lower) {
+            for (i = 0; i < n; i++) column[i] = 0.0;
+            continue;
+        }
+        if (x[k] + step > upper) {
+            // The side with more room, if the whole step fits in none
+            if (x[k] - step >= lower) step = -step;
+            else step = upper - x[k] >= x[k] - lower ? upper - x[k] : lower - x[k];
+        }
+
+        point[k] = x[k] + step;
+        step = point[k] - x[k];
+        valid = !nl2sol_no_evaluations_left(run) && nl2sol_residuals(run, point, n, p, column);
+        if (!valid && !nl2sol_no_evaluations_left(run)) {
+            // Try the other side before giving up
+            point[k] = x[k] - step;
+            if (point[k] >= lower && point[k] <= upper) {
+                step = point[k] - x[k];
+                valid = nl2sol_residuals(run, point, n, p, column);
+            }
+        }
+        for (i = 0; valid && i < n; i++) column[i] = (column[i] - r[i]) / step;
+        point[k] = x[k];
+    }
+
+    free(point);
+    return valid;
+}
+
 /**
-  * @brief this method calls to fortran subroutine to run the local method nl2sol
-  * @param double x0 is the initial point
-  * @param gradient parameter specify what subroutine is called: dn2gb (with gradient) or dn2fb
-  * @param NPROC is the number of parallel processors
+  * @brief Calls the Fortran local solver nl2sol, with bounds (dn2gb).
+  * @param x0 is the initial point, replaced by the best one found
+  * @param gradient 1 to use experiment_total.jacobian, 0 for finite differences
   * @param nevals is the number of evaluations spent in the local solver
   * @param exp1 experiment_total struct, the main struct of program.
+  * @param maxevals limit of evaluations, with the ones of the finite differences
+  * @param iter limit of iterations
+  * @param NPROC is the number of parallel processors
   * benchmark.
 */
-
 void NL2SOL_pe(double *x0, int gradient, long *nevals, void *exp1, long maxevals, long iter, int *NPROC,  void *(*fitnessfunction)(double*, void*)) {
-    int i, counter;
-    int *ui;
-    int liv, lty, lv, n, p, one, printLevel;
-    int* IV;
-    double *TY, *B, *X, *V;
-    AMIGO_problem* amigo_problem;
-    experiment_total *exp;
-    int evalaux, nR;
-    double *R;
+    int i, liv, lv, n, p, one = 1;
+    int ui[2] = {0, 0};
+    double ur[2] = {0.0, 0.0};
+    int *IV;
+    double *B, *X, *V;
+    experiment_total *exp = (experiment_total *) exp1;
     output_function *res;
-    exp = (experiment_total *) exp1;
-    amigo_problem = exp->amigo;
+    nl2sol_run run;
 
-    one = 1;
-    lty = 10;
-    if ( (*exp).test.bench.use_amigo == 1 ) {
-    	p = amigo_problem->nx;
-    	n = amigo_problem->n_data;
-    } else {
-	p = (*exp).test.bench.dim; 
-        res = (output_function *) fitnessfunction(x0, (void *) exp);
-        if ( res->size_r > 0 ) {
-           n = res->size_r;
-        } else n=0;
-        deallocateoutputfunction_(res,exp1);
-    }
-    printLevel = 0;
-    //LIV GIVES THE LENGTH OF IV.  IT MUST BE AT LEAST 82 + 4*P.
-    liv = 4 * p + 82;
+    exp->execution.inner_ls_evals = 0;
+    p = exp->test.bench.dim;
 
-    IV = (int*) malloc(liv * sizeof (int));
-    for (i=0;i<liv;i++) IV[i]=0;
-    
-    TY = (double*) malloc(2 * sizeof (double));
-    for (i=0;i<2;i++) TY[i]=0.0;
-    
-    //LV GIVES THE LENGTH OF V.  THE MINIMUM VALUE
-    //FOR LV IS LV0 = 105 + P*(N + 2*P + 21) + 2*N
-    lv = 105 + p * (n + 2 * p + 21) + 2 * n;
+    run.exp = exp;
+    run.fitnessfunction = fitnessfunction;
+    run.use_jacobian = gradient && exp->jacobian != NULL;
+    run.maxevals = maxevals;
+    run.has_last = 0;
+    run.best_cost = DBL_MAX;
+    run.last_x = (double *) malloc(p * sizeof(double));
+    run.best_x = (double *) malloc(p * sizeof(double));
+    memcpy(run.best_x, x0, p * sizeof(double));
 
-    V = (double*) malloc(lv * sizeof (double));
-    for (i=0;i<lv;i++) V[i]=0.0;
-    
-    X = (double*) malloc(p * sizeof (double));
-    for (i=0;i<p;i++) X[i]=0.0;
-    
-    ui = (int *) malloc(2 * sizeof (int));
-    for (i=0;i<2;i++) ui[i]=0.0;
-    
-    //Set Options
-    //DFAULT(iv,v);								//set defaults (OLD v2.2)
+    // Only to know the number of residuals
+    exp->execution.inner_ls_evals++;
+    res = (output_function *) fitnessfunction(x0, (void *) exp);
+    n = res->size_r;
+    deallocateoutputfunction_(res, exp1);
 
-    //DIVSET(ALG, IV, LIV, LV, V) 
-    divset_(&one, IV, &liv, &lv, V);
+    if (n > 0) {
+        run.last_r = (double *) malloc(n * sizeof(double));
 
-    IV[13] = IV[14] = 0; //no covar
+        // Minimum sizes given in dn2gb.f
+        liv = 4 * p + 82;
+        lv = 105 + p * (n + 2 * p + 21) + 2 * n;
+        IV = (int *) calloc(liv, sizeof(int));
+        V = (double *) calloc(lv, sizeof(double));
+        X = (double *) malloc(p * sizeof(double));
+        B = (double *) malloc(2 * p * sizeof(double));
+        run.bounds = B;
 
-    IV[16] = maxevals; //limit on fevals + gevals
-    IV[17] = iter; //max iter
+        divset_(&one, IV, &liv, &lv, V);
 
-    IV[18] = 1; //no iteration printing
-    IV[19] = 1; //no default printing
-    IV[20] = 1; //no output unit printing
-    IV[21] = 1; //no x printing
-    IV[22] = 1; //no summary printing
-    IV[23] = 1;
-    //v[30] = fatol;   
-    //v[31] = frtol;
-    //V[31] = 1e-9f;
-    //V[32] = 1e-9f;
-    //MEX Options 
+        IV[13] = IV[14] = 0; //no covar
 
-    //The circadian problem fails if you don't specify this
-    V[33] = 1e-9f;
+        IV[16] = maxevals > INT_MAX ? INT_MAX : (int) maxevals; //limit on fevals
+        IV[17] = (int) iter; //max iter
 
-    V[41] = 0.0046; // V(DLTFDC) Default = MACHEP^1/3. error tolerance in CVODES 1e-7, 1e-7^-3=0.0046
-    V[42] = 3.1623e-4; // V(DLTFDJ) Default = MACHEP^1/2  error tolerance in CVODES 1e-7  1e-7^-2=3.1623e-4
+        // No reports from nl2sol
+        for (i = 18; i <= 23; i++) IV[i] = 0;
 
-    ui[1] = printLevel;
+        //The circadian problem fails if you don't specify this
+        V[33] = 1e-9f;
 
-    B = (double*) malloc(2 * p * sizeof (double));
-
-    counter = 0;
-
-    if ( (*exp).test.bench.use_amigo == 1 ) {    
-    	for (i = 0; i < p; ++i) {
-        	B[counter++] = amigo_problem->LB[i];
-        	B[counter++] = amigo_problem->UB[i];
-		X[i] = x0[i];
-    	}
-    } else {
         for (i = 0; i < p; ++i) {
-                B[counter++] = exp->test.bench.min_dom[i];
-                B[counter++] = exp->test.bench.max_dom[i];
-                X[i] = x0[i];
+            B[2 * i] = exp->test.bench.min_dom[i];
+            B[2 * i + 1] = exp->test.bench.max_dom[i];
+            X[i] = fmin(fmax(x0[i], B[2 * i]), B[2 * i + 1]);
         }
-    }
-  
-    if ( (*exp).test.bench.use_amigo == 1 ) {
-	evalaux = amigo_problem->nevals;
-    } else {
-    	(*exp).execution.inner_ls_evals=0;
-    }
-    if (gradient) {
-        dn2gb_(&n, &p, X, B, IV, &liv, &lv, V, ui, TY, exp1, NPROC, fitnessfunction);
-    } else {
-        dn2fb_(&n, &p, X, B, IV, &liv, &lv, V, ui, TY, exp1, NPROC, fitnessfunction);
+
+        dn2gb_(&n, &p, X, B, IV, &liv, &lv, V, ui, ur, &run, NPROC, fitnessfunction);
+
+        // Not X: if the run stops for the evaluations, X is the last point tried
+        memcpy(x0, run.best_x, p * sizeof(double));
+
+        free(run.last_r);
+        free(B);
+        free(X);
+        free(IV);
+        free(V);
     }
 
-    if ( (*exp).test.bench.use_amigo == 1 ) {
-	    //Final Rnorm
-	    amigo_problem->local_fbest = V[9]*2; //nl2sol uses 1/2 sum(resid^2)
-	    //Save Status & Iterations
-	    amigo_problem->local_flag = IV[0];
-	    amigo_problem->local_niter = IV[30];
-	    memmove(amigo_problem->xbest,X,p*sizeof(double));
-	    *nevals = *nevals + (amigo_problem->nevals - evalaux) ;
-	    (*exp).amigo = amigo_problem;
+    *nevals = *nevals + exp->execution.inner_ls_evals;
 
-    } else {
-	    *nevals = *nevals + exp->execution.inner_ls_evals;
-    }
-
-    memmove(x0,X,p*sizeof(double));
-    
-    free(B);
-    free(X);
-    free(IV);
-    free(V);
-    free(ui);
-    free(TY);
-    B = NULL;
-    X = NULL;
-    IV = NULL;
-    V = NULL;
-    ui = NULL;
-    TY = NULL;
-   
+    free(run.last_x);
+    free(run.best_x);
 }
 
 
 /**
  * @brief this method configures all the parameters to call nl2sol local solver
  * @param exp experiment_total struct, the main struct of program.
- * @param idp parallel identification number.
+ * @param opt 1 to use the Jacobian of experiment_total if there is one, 0 for finite differences.
  * @return void function pointer of evaluation function of the selected
  * benchmark.
 */
 void callnl2sol_(void * exp1_, void *(*fitnessfunction)(double*, void*),
          double *x0, long *neval, long *maxevals, long *iter, int *NPROC, int *opt) {
-    experiment_total *exp1;
-    int i, D;
-    void *request_recep;
-    AMIGO_problem* amigo_problem;
-
-    exp1 = (experiment_total *) exp1_;
-    amigo_problem = exp1->amigo;
-
-    if ( exp1->test.bench.use_amigo == 1 ) {
-        set_AMIGO_problem_pars(x0, amigo_problem);
-        memmove(amigo_problem->x0,x0,amigo_problem->nx*sizeof(double));
-    }
-    exp1 = (experiment_total *) exp1_;
-    NL2SOL_pe(x0, *opt, neval, exp1, *maxevals, *iter, NPROC,fitnessfunction);
-
+    NL2SOL_pe(x0, *opt, neval, exp1_, *maxevals, *iter, NPROC, fitnessfunction);
 }
 
 
+/// Residuals for dn2gb. nf = 0 tells it that x is not valid, and it tries a shorter step.
+int calcr_(int *n, int *p, double *x, int *nf, double *r__, int *lty, double *ty, void* data, int *stop, int *NPROC, void *(*fitnessfunction)(double*, void*)) {
+    nl2sol_run *run = (nl2sol_run *) data;
 
-int calcr_(int *n, int *p, double *x, int *nf, double *r__, int *lty, double *ty, void* exp1, int *stop, int *NPROC, void *(*fitnessfunction)(double*, void*)) {
-
-    int nr, i;
-    experiment_total *exp;
-    exp = (experiment_total *) exp1;
-    output_function *res;
-
-    if  (exp->test.bench.translation == 1) {
-        detranslation( x, exp->execution.transconst, exp->test.bench.dim );
+    if (nl2sol_no_evaluations_left(run)) {
+        *stop = 1;
+        return 1;
     }
-
-    if ( (*exp).test.bench.use_amigo == 1 ) { 
-	calcramigo_(n,p,x,nf,r__,lty,ty,exp1,stop,NPROC);
-    } else {
-	(*exp).execution.inner_ls_evals++;
-        res = (output_function *) fitnessfunction(x, (void *) exp);
-        if ( res->size_r > 0 ) {
-	   for (i=0;i<res->size_r;i++) {
-		r__[i]=res->R[i];
-	   }	
-	}
-        deallocateoutputfunction_(res,exp1);
+    if (!nl2sol_residuals(run, x, *n, *p, r__)) {
+        *nf = 0;
+        return 1;
     }
-
-    if  (exp->test.bench.translation == 1) translation( x, exp->execution.transconst, exp->test.bench.dim );
-
+    memcpy(run->last_x, x, *p * sizeof(double));
+    memcpy(run->last_r, r__, *n * sizeof(double));
+    run->has_last = 1;
     return 1;
 }
 
 
+/// Jacobian for dn2gb, n x p by columns. nf = 0 if it cannot be calculated at x.
 int calcj_(int *n, int* p, double *x, int *nf, double *dr__, 
-	int *lty, double *ty, void*exp1, int *stop, int *NPROC, void *(*fitnessfunction)(double*, void*)) {
-    experiment_total *exp;
-    exp = (experiment_total *) exp1;
-    int ndr,i;
-    output_function *res;
-    if ( (*exp).test.bench.use_amigo == 1 ) {
-        calcjamigo_(n,p,x,nf,dr__,lty,ty,exp1,stop,NPROC);
-    } else {
-	exp->execution.inner_ls_evals++;
-        res = (output_function *) fitnessfunction(x, (void *) exp);
-        if ( res->size_j > 0 ) {
-           for (i=0;i<res->size_j;i++) {
-                dr__[i]=res->J[i];
-           }
+	int *lty, double *ty, void* data, int *stop, int *NPROC, void *(*fitnessfunction)(double*, void*)) {
+    nl2sol_run *run = (nl2sol_run *) data;
+
+    if (nl2sol_no_evaluations_left(run)) {
+        *stop = 1;
+        return 1;
+    }
+
+    if (run->use_jacobian) {
+        run->exp->execution.inner_ls_evals++;
+        if (run->exp->jacobian(x, run->exp, dr__) == 0) {
+            return 1;
         }
-        deallocateoutputfunction_(res,exp1);
+        // It failed at this point: finite differences instead
+    }
+
+    // dn2gb can go back to the point before the last one
+    if (!run->has_last || memcmp(run->last_x, x, *p * sizeof(double)) != 0) {
+        if (nl2sol_no_evaluations_left(run)) {
+            *stop = 1;
+            return 1;
+        }
+        if (!nl2sol_residuals(run, x, *n, *p, run->last_r)) {
+            run->has_last = 0;
+            *nf = 0;
+            return 1;
+        }
+        memcpy(run->last_x, x, *p * sizeof(double));
+        run->has_last = 1;
+    }
+    if (!nl2sol_finite_differences(run, x, *n, *p, dr__)) {
+        if (nl2sol_no_evaluations_left(run)) *stop = 1;
+        else *nf = 0;
     }
     return 1;
 }

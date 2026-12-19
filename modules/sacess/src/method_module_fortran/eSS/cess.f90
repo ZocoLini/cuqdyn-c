@@ -11,7 +11,7 @@ CONTAINS
     
     FUNCTION cess(exp1, fitnessfunction, results1, maxfunevals, ftarget) RESULT (outresult)
     
-        ! Declaración de variables
+        ! Variables
         USE common_functions
         USE qsort_module   
         IMPLICIT NONE
@@ -83,7 +83,7 @@ CONTAINS
         
 
        
-! Inicializanse e seteanse algunhas variables 
+! Initialize some variables 
         stopoptimization = 0        
         nfuneval = 0
         fin = 0
@@ -102,13 +102,13 @@ CONTAINS
         CALL setdistcriteria(exp1,0)
         
         
-! Calculase o tamanho do refset
+! Size of the Refset
         CALL calc_dim_refset(opts1%globaloptions%dim_refset, common_vars%nvar, opts1%useroptions%iterprint,&
         common_vars%idp,common_vars%NPROC) 
-! Asignase a cada procesador unha configuracion diferente
+! Give each process a different configuration
         CALL hete_param_eSS2(exp1, problem1, opts1, common_vars%NPROC, opts1%globaloptions%dim_refset, &
         common_vars%idp, common_vars%nvar)
-! Calculase o tamanho do conxunto de solucions iniciais a partir do cal se creara o refset 
+! Number of initial solutions used to create the Refset 
         CALL calc_ndiverse(opts1%globaloptions%ndiverse, common_vars%nvar, opts1%useroptions%iterprint,common_vars%idp)
         CALL initlocalsolvervarsess(exp1)
         CALL initoutputvars(exp1)
@@ -137,17 +137,10 @@ CONTAINS
         CALL check_output_obj_funct(problem1, opts1,common_vars%status, nconst)
 
 
-        ! PASAMOS A LOGARITMO
+        ! Bounds used to generate the random solutions
         ALLOCATE(xl_log(size(problem1%XL)))
         ALLOCATE(xu_log(size(problem1%XU)))
-        xl_log = problem1%XL
-        xu_log = problem1%XU
-             
-        
-        if (ALLOCATED(opts1%useroptions%log_var)) then    
-            CALL converttolog2(xl_log, common_vars%nvar,opts1%useroptions%log_var)
-            CALL converttolog2(xu_log, common_vars%nvar,opts1%useroptions%log_var)
-        end if
+        CALL randombounds(exp1, xl_log, xu_log)
 
         CALL build_aux_local_search(problem1,local_solver_var, opts1, exp1)
         
@@ -165,7 +158,7 @@ CONTAINS
         end if
 #ifdef SACESS_OPENMP            
         openmp_pos = getopenmpoption(exp1)
-        ! avaliamos o conxunto solución e creamos a estructura solutionset
+        ! Evaluate the initial solutions
         if ( openmp_pos .EQ. 1) then
         CALL evaluate_solutions_set_parallel(exp1,fitnessfunction,solutionset,problem1,opts1, solutions,&
         common_vars%nvar, nfuneval, nconst,xl_log, xu_log )
@@ -178,7 +171,7 @@ CONTAINS
                 nfuneval, nconst,xl_log, xu_log)
 #endif
           
-        ! Creamos o conxunto Refset   
+        ! Create the Refset   
         CALL create_refset (exp1, solutionset, refset, common_vars%nvar, opts1, nconst, opts1%globaloptions%dim_refset )
 
        
@@ -217,7 +210,7 @@ CONTAINS
         endif    
         
 
-        ! Creatos la estructura results y la inicializamos con los primeros valores
+        ! Create the results with the first values
         CALL create_results(results, opts1, xbest, fbest, nfuneval, cputime1, common_vars%nvar)
         
 
@@ -322,8 +315,8 @@ CONTAINS
                     F02=fbest(1)
                     CALL printiterationcess(exp1, F02, nfuneval,cputime1, 0, 1) 
               end if
-            !Primeiro comprobamos o criterio de parada
-            CALL setcountstopsvaressmaster(exp1, fin, stopfin) ! Aqui sincroniza
+            ! First, check the stopping criteria
+            CALL setcountstopsvaressmaster(exp1, fin, stopfin) ! The processes synchronize here
 
             cputime1 = calctimeMPI(exp1,time%starttime)
             if ((common_vars%idp .EQ. 0).AND. (opts1%useroptions%iterprint .eq. 1)) then
@@ -465,11 +458,11 @@ CONTAINS
                 members_update =  1
             end if
 
-! ELIMINACION DE DUPLICADOS E DE SOLUCION MOI PARECIDAS QUE ESTAN NO REFSET                        
+! REPLACE DUPLICATED OR VERY SIMILAR SOLUTIONS OF THE REFSET                        
             CALL check_duplicated_replace (exp1, fitnessfunction, problem1,refset,opts1, parents_index1, parents_index2, &
                         xl_log, xu_log, refset_change, members_update, index1, index2, nfuneval, common_vars%nvar, nconst )     
 
-! CREATION DAS SOLUCION CANDIDATAS 
+! CREATE THE CANDIDATE SOLUTIONS 
             CALL create_candidate(candidateset, refset)
             if (.not.ALLOCATED(candidate_update)) then
                 ALLOCATE(candidate_update(opts1%globaloptions%dim_refset))
@@ -493,7 +486,7 @@ CONTAINS
             CALL generate_new_comb_matrix(exp1, new_comb, ppp, MaxSubSet, nrand, v1,v2,v3)
 
           
-! EVALUACION DAS SOLUCION CANDIDATAS 
+! EVALUATE THE CANDIDATE SOLUTIONS 
 #ifdef SACESS_OPENMP
             openmp_pos = getopenmpoption(exp1) 
             CALL update_candidateset_with_new_comb_parallel( exp1,opts1, fitnessfunction,problem1,new_comb,candidateset,&
@@ -521,7 +514,7 @@ CONTAINS
 
 !----------------------------------------------------------------------------------------------------------------------------------
             
-! APLICACION DO METODO DE MELLORA 
+! IMPROVE THE SOLUTIONS WITH GO-BEYOND 
            CALL apply_beyond_to_members_to_update( exp1, opts1, fitnessfunction, problem1, members_to_update,  nfuneval, &
                   refset, candidateset, nconst, nrand, common_vars%nvar)
                              
@@ -647,7 +640,6 @@ CONTAINS
         fbest(1) = F02
 #endif       
 
-        CALL detranslationinterface( xbest, exp1 )
         
         CALL mpibarrieress(exp1) 
         CALL seed_recount(exp1, common_vars%idp)

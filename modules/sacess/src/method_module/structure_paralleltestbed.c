@@ -27,12 +27,6 @@ int returninitsol_( void *exp_ ){
     return  exp[0].test.bench.number_init_sol;
 }
 
-int getuseamigo_(void * exp_) {
-    experiment_total *exp;
-
-    exp = (experiment_total *) exp_;
-    return exp->test.bench.use_amigo;
-}
 
 void setdistcriteria_(void *exp_, int *dist) {
     experiment_total *exp;
@@ -116,18 +110,21 @@ int returnfailevals_(void *exp_){
 
 }
 
-int create_expetiment_struct(const char *file, experiment_total *exptotal, int NPROC, int id,  const char *path, int init,
+int create_expetiment_struct(const SacessConf *conf, experiment_total *exptotal, int NPROC, int id,  const char *path, int init,
     N_Vector texp, SUNMatrix yexp, N_Vector initial_values, SacessComm comm){
     int error, counter;
 	exptotal->test.bench.max_dom = NULL;
 	exptotal->test.bench.min_dom = NULL;
 	exptotal->test.bench.CL = NULL;
 	exptotal->test.bench.CU = NULL;
+	exptotal->test.bench.X0 = NULL;
+	exptotal->test.bench.F0 = NULL;
+	exptotal->test.bench.type = NULL;
+	exptotal->execution.nameMatlab = NULL;
 	exptotal->methodDE = NULL;
 	exptotal->methodScatterSearch = NULL;
 	exptotal->par_st = NULL;
 	exptotal->param = NULL;
-	exptotal->amigo = NULL;
 	exptotal->ls = NULL;
 	exptotal->output = NULL;
 	exptotal->test.output_graph=NULL;
@@ -136,7 +133,7 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
 	(*exptotal).test.log_percentage = NULL;
 	(*exptotal).test.output_gant_log = NULL;
 	(*exptotal).test.result_output = NULL;
-	exptotal->execution.transconst = NULL;
+	exptotal->test.bench.log_translation = NULL;
 	exptotal->test.bench.logindex = NULL;
 	exptotal->test.bench.log_max_dom = NULL;
 	exptotal->test.bench.log_min_dom = NULL;
@@ -148,6 +145,7 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
     exptotal->yexp = yexp;
     exptotal->initial_values = initial_values;
     exptotal->observed_idx = NULL;
+    exptotal->jacobian = NULL;
 
     exptotal->execution.idp = id;
     exptotal->execution.NPROC = NPROC;
@@ -157,7 +155,6 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
     (void) comm;
 #endif
     exptotal->execution.file = (char *) calloc(300,sizeof(char));
-    strcpy(exptotal->execution.file,file);
 
     exptotal->test.output_graph = (char *) calloc(1000, sizeof(char));
     strcpy(exptotal->test.output_graph,path);
@@ -185,10 +182,9 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
 #ifdef MPI
     MPI_Bcast(exptotal->test.output_graph, 1000, MPI_CHAR, 0, exptotal->execution.comm);
 #endif
-    if (load_configuration_XML(file, exptotal) == 0 ) {
-        if (id == 0)
-            printf(" Error in load configuration\n\n");
-        exit(0);
+    // load_configuration has already said why.
+    if (load_configuration(conf, exptotal) == 0 ) {
+        exit(1);
     }
 
     exptotal->execution.failevals = 0;
@@ -197,7 +193,6 @@ int create_expetiment_struct(const char *file, experiment_total *exptotal, int N
     exptotal->test.jfprint = 0;
     exptotal->ls = (local_solver *) malloc(sizeof (local_solver));
     exptotal->output = (output_struct *) malloc(sizeof (output_struct));
-    exptotal->amigo=NULL;
     return 1;
 }
 
@@ -406,10 +401,6 @@ void destroyexp(experiment_total *exp) {
         free(exp->param);
         exp->param = NULL;
     }
-    if (exp->amigo != NULL) {
-        free_AMIGO_problem(exp->amigo);
-        exp->amigo = NULL;
-    }
     if ((*exp).ls != NULL) {
         free((*exp).ls);
         (*exp).ls = NULL;
@@ -446,9 +437,9 @@ void destroyexp(experiment_total *exp) {
         (*exp).test.result_output=NULL;
     }
 
-    if ((*exp).execution.transconst != NULL) {
-        free((*exp).execution.transconst);
-        (*exp).execution.transconst=NULL;
+    if ((*exp).test.bench.log_translation != NULL) {
+        free((*exp).test.bench.log_translation);
+        (*exp).test.bench.log_translation=NULL;
     }
     if ((*exp).test.bench.logindex != NULL) {
         free((*exp).test.bench.logindex);
@@ -476,21 +467,6 @@ void destroyexp(experiment_total *exp) {
 }
 
 
-int destroySystemBiology(experiment_total *exp) {
-
-    if (exp->amigo != NULL) {
-        free_AMIGO_problem(exp->amigo);
-        exp->amigo=NULL;
-    }
-    free(exp->execution.transconst);
-    free(exp->test.bench.logindex);
-    free(exp->test.bench.log_max_dom );
-    free(exp->test.bench.log_min_dom );
-
-
-    return 1;
-
-}
 
 int is_asynchronous(experiment_total exp) {
     if (strcmp(exp.par_st->commu, "asynchronous") == 0) return 1;
@@ -917,12 +893,6 @@ double returninittime_(void *exp_) {
     return exp1->execution.initTIME;
 }
 
-void setamigolocalevals_(void *exp_, int *levals)  {
-    experiment_total *exp1;
-    exp1 = (experiment_total *) exp_;
-
-    exp1->amigo->local_max_evals = *levals;
-}
 
 
 void setparallelsacessfieldsmaster_(void *exp_, double *rth )  {

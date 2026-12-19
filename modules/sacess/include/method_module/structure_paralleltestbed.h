@@ -2,7 +2,7 @@
  * File:   structure_paralleltestbed.h
  * Author: david
  *
- * Created on 30 de mayo de 2013, 13:13
+ * Created on 30 May 2013, 13:13
  */
 
 #ifndef STRUCTURE_PARALLELTESTBED_H
@@ -18,7 +18,14 @@ extern "C" {
 #include <sundials/sundials_nvector.h>
 #include <time.h>
 
-#include "include_amigo/AMIGO_problem.h"
+// Used here and by the files that include this one.
+#include <float.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <nvector/nvector_serial.h>
+#include <sunmatrix/sunmatrix_dense.h>
 
 #ifdef	MPI
     #include <structure_data/dynamic_list.h>
@@ -50,18 +57,20 @@ extern "C" {
         int current_bench;
         double *min_dom;
         double *max_dom;
+        /// Bounds to generate random values, in logarithm for the variables of logindex
         double *log_min_dom;
         double *log_max_dom;
+        /// 1 for the variables whose random values are generated in logarithm
         int * logindex;
+        /// What those variables add to their bounds before the logarithm
+        double *log_translation;
         int idtype;
-        int use_amigo;
         int estime_init_cond;
         double *CL;
         double *CU;
         int dim;
         const char* type;
         double *BestSol;
-        int translation;
 	int openmp;
 	double **X0;
 	double *F0;
@@ -232,7 +241,6 @@ extern "C" {
         int rep;
         int initpath;
         int iteration;
-        double *transconst;
 #ifdef MPI
         /// Every MPI call of the run goes through it, never MPI_COMM_WORLD.
         MPI_Comm comm;
@@ -241,19 +249,13 @@ extern "C" {
         MPI_Request *receptionrequestmaster; // recv in master
         MPI_Request *sendrequestmaster; // send to slave
         MPI_Request *receptionrequestslave;
-        MPI_Request *sendrequestslave;
-        MPI_Request *adaptation_master_send;
-        MPI_Request *adaptation_slave_send;
         MPI_Request *adaptation_master_recv;
         MPI_Request *adaptation_slave_recv;
         int *adaptation_master_buffer_recv;
-        double **adaptation_master_buffer_send;
-        int *adaptation_slave_buffer_send;
         double *adaptation_slave_buffer_recv;
         double **receptionbuffermaster;
         double *receptionbufferslave;
         double **sendbuffermaster;
-        double *sendbufferslave;
         int *resetbuffer;
         long *masterlistrecp;
         double mastertime;
@@ -299,7 +301,6 @@ extern "C" {
         output_struct *output;
 	void *fp;
         ParamS *param;
-        AMIGO_problem *amigo;
         execution_vars execution;
         const gsl_rng *random;
         double *seed;
@@ -308,6 +309,9 @@ extern "C" {
         SUNMatrix yexp;
         N_Vector initial_values;
         int *observed_idx;
+        /// Jacobian of the residuals for nl2sol.dn2gb, by columns. Returns 0 on success.
+        /// NULL: finite differences.
+        int (*jacobian)(double *x, void *data, double *dr);
     }experiment_total;
 
     typedef struct {
@@ -344,7 +348,8 @@ extern "C" {
     } output_function;
 
 
-    int create_expetiment_struct(const char *file, experiment_total *exptotal, int NPROC, int id,  const char *path, int init, N_Vector texp, SUNMatrix yexp, N_Vector initial_values, SacessComm comm);
+    struct SacessConf;
+    int create_expetiment_struct(const struct SacessConf *conf, experiment_total *exptotal, int NPROC, int id,  const char *path, int init, N_Vector texp, SUNMatrix yexp, N_Vector initial_values, SacessComm comm);
 
 void init_result_data(result_solver *, int);
 

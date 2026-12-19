@@ -20,57 +20,57 @@
 #include <time.h>  
 #include <limits.h>
 
-void logandtranslation_(void *exp1) {
-    int point, i;
-    experiment_total *exp;
+// Prepares the log scale, used only to generate random solutions.
+// If the lower bound is zero or negative, the variable is translated first:
+// a negative one goes to 1 and a zero to 1e-6.
+void set_random_scales(experiment_total *exp) {
+    experiment_benchmark *bench = &exp->test.bench;
+    const int dim = bench->dim;
+    int i;
 
-    exp = (experiment_total *) exp1;
-    
-    point = 1.0;
-    exp->test.bench.logindex = (int *) malloc( exp->test.bench.dim * sizeof (int));
-    for (i = 0; i < exp->test.bench.dim ; i++) exp->test.bench.logindex[i] = 0;
+    bench->logindex = (int *) calloc(dim, sizeof(int));
+    bench->log_translation = (double *) calloc(dim, sizeof(double));
+    bench->log_min_dom = (double *) malloc(dim * sizeof(double));
+    bench->log_max_dom = (double *) malloc(dim * sizeof(double));
 
-    exp->test.bench.translation = 0;
-    if ((*exp).test._log == 1) {
-        for (i = 0; i < exp->test.bench.dim; i++) {
-            if ((exp->test.bench.min_dom[i] < 0.0 )) {
-                exp->test.bench.translation = 1;
-                exp->execution.transconst = (double *) malloc(exp->test.bench.dim * sizeof(double) );
-                break;
-            }
+    for (i = 0; i < dim; i++) {
+        const double lower = bench->min_dom[i];
+        const double upper = bench->max_dom[i];
+        double translation = 0.0;
+
+        if (lower < 0.0) translation = 1.0 - lower;
+        else if (lower == 0.0) translation = EPSILON_LOG * fmin(1.0, upper);
+
+        bench->log_min_dom[i] = lower;
+        bench->log_max_dom[i] = upper;
+        // Fixed variables and extreme bounds stay in normal scale
+        if (exp->test._log == 1 && upper > lower && lower + translation >= DBL_MIN && isfinite(upper + translation)) {
+            bench->logindex[i] = 1;
+            bench->log_translation[i] = translation;
+            bench->log_min_dom[i] = log(lower + translation);
+            bench->log_max_dom[i] = log(upper + translation);
         }
-        
-        if ((exp->execution.idp == 0)&& (exp->test.bench.translation == 1)) 
-            printtranslationmassage();
     }
+}
 
-    for (i = 0; i < exp->test.bench.dim; i++) {
-       if (( exp->test.bench.translation == 1)&&(exp->test.bench.min_dom[i] < 0.0)) exp->execution.transconst[i] = point  - (exp->test.bench.min_dom[i]);
-       else if (( exp->test.bench.translation == 1)&&(exp->test.bench.min_dom[i] >= 0.0))  exp->execution.transconst[i] = 0.0;
+// Bounds used to generate the random values
+void randombounds_(void *exp1_, double *lower, double *upper) {
+    const experiment_benchmark *bench = &((experiment_total *) exp1_)->test.bench;
 
- 
-       if (exp->test.bench.translation == 1) {
-           if ( exp->execution.transconst[i] != 0 ) {
-               exp->test.bench.min_dom[i] = point; 
-               exp->test.bench.max_dom[i] = exp->test.bench.max_dom[i] + exp->execution.transconst[i];
-           }
-       }
-    }
+    memcpy(lower, bench->log_min_dom, bench->dim * sizeof(double));
+    memcpy(upper, bench->log_max_dom, bench->dim * sizeof(double));
+}
 
+// Back to the normal scale
+void randomtonormal_(void *exp1_, double *x) {
+    const experiment_benchmark *bench = &((experiment_total *) exp1_)->test.bench;
+    int i;
 
-    if ((*exp).test._log == 1) {
-          exp->test.bench.log_max_dom = (double *) malloc( exp->test.bench.dim* sizeof (double));
-          exp->test.bench.log_min_dom = (double *) malloc( exp->test.bench.dim* sizeof (double));
-
-          for (i = 0; i < exp->test.bench.dim; i++) {
-                if (exp->test.bench.min_dom[i] == 0.0) exp->test.bench.log_min_dom[i] = log(EPSILON_LOG);
-                else exp->test.bench.log_min_dom[i] = log(exp->test.bench.min_dom[i]);
-
-                if (exp->test.bench.max_dom[i] == 0.0) exp->test.bench.log_max_dom[i] = log(EPSILON_LOG);
-                else exp->test.bench.log_max_dom[i] = log(exp->test.bench.max_dom[i]);
-
-                (*exp).test.bench.logindex[i]=1;
-          }
+    for (i = 0; i < bench->dim; i++) {
+        if (bench->logindex[i] == 1) {
+            // Rounding can leave it just outside the bounds
+            x[i] = fmin(fmax(exp(x[i]) - bench->log_translation[i], bench->min_dom[i]), bench->max_dom[i]);
+        }
     }
 }
 
@@ -193,18 +193,6 @@ void converttonormal_(double *vector, int *D) {
     }
 }
 
-void converttonormal2_( double *vector, int *D, int *index) {
-    int i;
-    for (i = 0; i < *D; i++) {
-          if ( index[i] == 1 ) {
-                if (vector[i] == EPSILON_LOG) vector[i] = 0.0;
-                else     vector[i] = exp(vector[i]);
-        }
-    }
-    
-}
-
-
 void converttolog_(double *vector, int *D) {
     int i;
 
@@ -213,18 +201,6 @@ void converttolog_(double *vector, int *D) {
         else vector[i] = log(vector[i]);
     }
 }
-
-void converttolog2_(double *vector, int *D, int *index) {
-    int i;
-
-    for (i = 0; i < *D; i++) {
-	if ( index[i] == 1 ) {
-                if (vector[i] == 0.0) vector[i] = log(EPSILON_LOG);
-                else vector[i] = log(vector[i]);
-        }
-    }
-}
-
 
 void coord_transformation(double *OLD, double *New, int D, double *UB, double *LB) {
     int i;
@@ -243,7 +219,7 @@ int extract_worst_index(double *populLocal, int tam, int D) {
     double max_value;
     int i, index;
 
-    // MIRAMOS O MELLOR
+    // Look for the worst one
     max_value = populLocal[0 * (D + 1) + D];
     index = 0;
     for (i = 0; i < tam; i++) {
@@ -406,7 +382,7 @@ double sumvar(double *Matriz, int sizeMatriz, int sizeVector) {
 
     vector1 = (double *) malloc(sizeMatriz* sizeof (double));
     vector_matrices = (double *) malloc(sizeVector* sizeof (double));
-    // VARIANZAS
+    // Variance of each variable
     for (i = 0; i < sizeVector; i++) {
         suma = 0.0;
         for (j = 0; j < sizeMatriz; j++) {
@@ -422,7 +398,7 @@ double sumvar(double *Matriz, int sizeMatriz, int sizeVector) {
         vector_matrices[i] = varian;
     }
 
-    // SUMA
+    // Sum of the variances
     suma = 0.0;
     for (j = 0; j < sizeVector; j++) {
         suma = suma + vector_matrices[j];
@@ -764,7 +740,7 @@ int extract_best_index(double *populLocal, int tam, int D) {
     double min_value;
     int i, index;
 
-    // MIRAMOS O MELLOR
+    // Look for the best one
     min_value = populLocal[0 * (D + 1) + D];
     index = 0;
     for (i = 0; i < tam; i++) {

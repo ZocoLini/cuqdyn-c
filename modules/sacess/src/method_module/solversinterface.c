@@ -7,6 +7,7 @@
 
 
 #include <error/def_errors.h>
+#include <method_module/eSS/parallel_functions_cooperative_eSS.h>
 #include <method_module/evaluationinterface.h>
 #include <method_module/structure_paralleltestbed.h>
 #include <string.h>
@@ -56,23 +57,20 @@ int execute_Solver(experiment_total *exp1, result_solver *result, void *(*functi
     //     error = execute_serial_solver(exp1, result, maxfunevals, exp1->test.VTR, function);
     // }
 
-    // In an MPI build sacess runs over the group of ranks the caller hands each
-    // run, see execution.comm. The parallel methods need more than two of them:
-    // with two, one would be the master and the other its only slave. Below
-    // that the first rank runs the sequential eSS alone and hands its result to
-    // the others. The config itself cannot ask for it, see load_configuration_XML.
+    // With enough processes it runs SaCeSS. If not, the first rank runs the sequential
+    // eSS and sends its result to the others.
 #ifdef MPI
-    if (exp1->execution.NPROC > 2 && exp1->methodScatterSearch != NULL)
+    if (exp1->execution.NPROC > SACESS_MIN_WORKERS && exp1->methodScatterSearch != NULL)
     {
-        // Each run gets its own copy of the group. The ranks keep sending stop
-        // messages after the others have stopped listening, and on the shared
-        // group the next run would take them as its own and stop at once.
+        // Each run has its own communicator. Its messages are received before it is
+        // freed, because MPI can give the same id to the next run.
         const MPI_Comm group = exp1->execution.comm;
 
         MPI_Comm_dup(group, &exp1->execution.comm);
 
         error = execute_parallel_solver(exp1, result, maxfunevals, exp1->test.VTR, function);
 
+        finishcooperativemessages(exp1);
         MPI_Comm_free(&exp1->execution.comm);
         exp1->execution.comm = group;
         exp1->execution.topology.comunicator = group;

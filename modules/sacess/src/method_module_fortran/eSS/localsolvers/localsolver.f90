@@ -4,7 +4,6 @@ MODULE localsolver
     USE iso_c_binding
     USE scattersearchtypes
     USE common_functions
-    USE misqp_interface
     USE qsort_module
     USE funcevalinterface
     USE dhc_mod
@@ -18,25 +17,12 @@ CONTAINS
         TYPE(problem), INTENT(INOUT) :: problem1
         TYPE(opts), INTENT(INOUT) :: opts1
         TYPE(local_solver_help_vars), INTENT(INOUT) :: local_solver_vars   
-        INTEGER :: evals, iter    
   
         CALL chargelsevalmax(exp1,local_solver_vars%evals_per_iter)
 
-        ! Build auxiliary files in case local search is activated
-        if (opts1%localoptions%empty .eq. 0) then
-            if ( opts1%localoptions%solver(1:5) .EQ. 'misqp' ) then
-               CALL ssm_aux_local_misqp (problem1,local_solver_vars)
-            end if
-            !if ( opts1%localoptions%solver(1:6) .EQ. 'nl2sol' ) then
-            !    evals = local_solver_vars%evals_per_iter
-            !    iter = 10000
-            !    CALL setamigolocalevals(exp1,evals,iter) 
-            !end if
-        end if
        
         !Initialize variables local solver
         local_solver_vars%stage_1=1
-        local_solver_vars%pass_misqp = 0
         local_solver_vars%stage_2=0
         local_solver_vars%n_minimo = 0;
         local_solver_vars%use_bestx = 0        
@@ -87,70 +73,6 @@ CONTAINS
    
 
  
-    SUBROUTINE  call_misqp( problem1,exp1,opts1,fitnessfunction, x0, fval, numeval, exitflag, local_solver_vars )
-        IMPLICIT NONE
-        ! fobj - fitnessfunction
-        ! weight - opts%user%weight
-        ! iterprint - opts%local%iterprint
-        ! tolc - opts%user%tolc
-        TYPE(local_solver_help_vars), INTENT(INOUT) :: local_solver_vars    
-        TYPE(problem), INTENT(INOUT) :: problem1
-        TYPE(opts), INTENT(INOUT) :: opts1
-        TYPE(C_PTR), INTENT(INOUT) :: exp1
-        INTEGER(C_LONG) :: nfunc
-        REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), INTENT(INOUT) ::fval
-        TYPE(C_FUNPTR), INTENT(INOUT) :: fitnessfunction 
-        REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE, INTENT(INOUT):: x0 
-        REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE :: g
-        REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) :: acc
-        INTEGER(C_LONG), INTENT(INOUT) :: numeval
-        INTEGER, INTENT(INOUT) :: exitflag        
-        INTEGER :: ifail
-        REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) ::  NAN, INF     
-        INTEGER, DIMENSION(:), ALLOCATABLE :: RESULTG
-        REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) :: valuecomp
-        CHARACTER(len = 2) :: typesearch        
-        !ncont = size(X0)- problem1%int_var - problem1%bin_var
-        !n = ncont + problem1%int_var + problem1%bin_var
-        !m = size(problem1%XU) + size(problem1%XL) + problem1%neq
-        CALL setnan(NAN)
-        CALL setdblmax(INF)        
-
-        if (opts1%localoptions%tol .EQ. 1) then
-                     acc = opts1%useroptions%tolc*100
-        else if (opts1%localoptions%tol .EQ. 2) then
-                     acc = opts1%useroptions%tolc
-        else if (opts1%localoptions%tol .EQ. 3) then
-                    acc = opts1%useroptions%tolc/100
-        else
-                    acc = opts1%useroptions%tolc
-        end if
-
-        
-        CALL RUN_MISQP( problem1,exp1,opts1,fitnessfunction,acc, x0, fval, nfunc, ifail, g, local_solver_vars  )
-        
-        
-        if (ALLOCATED(g)) then
-            typesearch = "GE"
-            valuecomp = -1d0 * opts1%useroptions%tolc        
-            CALL find_in_vector(g, valuecomp, RESULTG, typesearch)  
-        
-            if ((fval .NE. NAN) .AND. (fval .NE. INF ) .AND. (ALLOCATED(RESULTG))) then
-                exitflag=1
-            else
-                exitflag=-1
-            end if
-        else
-            if ((fval .NE. NAN) .AND. (fval .NE. INF ) ) then
-                exitflag=1
-            else
-                exitflag=-1
-            end if
-        end if
-        
-        numeval = numeval + nfunc
-        
-    END SUBROUTINE call_misqp   
 
 ! ----------------------------------------------------------------------
 ! SUBROUTINE call_local_solver
@@ -174,13 +96,10 @@ CONTAINS
   
        if ( opts1%localoptions%solver(1:12) .EQ. 'nl2sol.dn2gb' ) then          
             iter = 100
-            CALL callnl2sol(exp1,fitnessfunction,x0,neval,local_solver_vars%evals_per_iter,iter, NPROC, 0)
+            CALL callnl2sol(exp1,fitnessfunction,x0,neval,local_solver_vars%evals_per_iter,iter, NPROC, 1)
        else if ( opts1%localoptions%solver(1:12) .EQ. 'nl2sol.dn2fb' ) then
             iter = 100
-            CALL callnl2sol(exp1,fitnessfunction,x0,neval,local_solver_vars%evals_per_iter,iter, NPROC, 1)
-       else if ( opts1%localoptions%solver(1:5) .EQ. 'misqp' ) then
-           CALL call_misqp( problem1,exp1,opts1,fitnessfunction, x0, fval, neval, exitflag, local_solver_vars )
-
+            CALL callnl2sol(exp1,fitnessfunction,x0,neval,local_solver_vars%evals_per_iter,iter, NPROC, 0)
        else if ( opts1%localoptions%solver(1:3) .EQ. 'dhc' ) then
            CALL call_dhc( problem1,exp1,opts1,fitnessfunction, x0, fval, neval, local_solver_vars )
        
@@ -206,9 +125,7 @@ CONTAINS
           do j=1,DIMEN(2)
             old = oldmt(:,j)
             do z=1,DIMEN(1)
-                if ( old(z) .eq. LB(z) ) then 
-                    new(z) = 0d0
-                else if  ( (abs(LB(z)) + abs(UB(z))) .eq. 0 ) then
+                if ( (abs(LB(z)) + abs(UB(z))) .eq. 0 ) then
                     new(z) = 0d0
                 else if  ( LB(z) .eq. UB(z) ) then
                     new(z) = 0d0
@@ -497,8 +414,6 @@ CONTAINS
         if ( opts1%useroptions%iterprint .eq. 1 ) then
             if ( opts1%localoptions%solver == 'n2sol' ) then
                 write (*,*)  idp, "Call local solver: Nl2sol - INPUT: Initial point function value: [", f0, "]"
-            else if ( opts1%localoptions%solver == 'misqp' ) then
-                write (*,*)  idp, "Call local solver: misqp - INPUT: Initial point function value: [", f0, "]"
             end if
 #ifdef MPI            
             ! The logs it writes to exist only in the parallel methods; the

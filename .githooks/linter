@@ -53,11 +53,12 @@ fi
 # --- clang-tidy --------------------------------------------------------------
 echo "${YELLOW}==> clang-tidy${NC}"
 
+# The newest one: the builds that CI restores from main can be too old.
 BUILD_DIR=""
-for candidate in build/*/; do
-  if [ -f "$candidate/compile_commands.json" ]; then
-    BUILD_DIR="${candidate%/}"
-    break
+for candidate in build/*/compile_commands.json; do
+  if [ -f "$candidate" ] &&
+    { [ -z "$BUILD_DIR" ] || [ "$candidate" -nt "$BUILD_DIR/compile_commands.json" ]; }; then
+    BUILD_DIR="$(dirname "$candidate")"
   fi
 done
 

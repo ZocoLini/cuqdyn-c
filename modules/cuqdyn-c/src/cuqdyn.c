@@ -4,6 +4,7 @@
 #include <ess_solver.h>
 #include <math.h>
 #include <nvector/nvector_serial.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,11 +12,29 @@
 #include "config.h"
 #include "matlab.h"
 #include "ode_solver.h"
+#include "run_config.h"
 #include "sunmatrix/sunmatrix_dense.h"
 #include "uq_bands.h"
 #ifdef MPI
 #include <mpi.h>
 #endif
+
+/// Stops every rank. MPI_Abort does not flush stdio, so it is done before.
+static void cuqdyn_fatal(const int code)
+{
+    fflush(NULL);
+#ifdef MPI
+    int initialized = 0;
+    int finalized = 0;
+    MPI_Initialized(&initialized);
+    MPI_Finalized(&finalized);
+    if (initialized && !finalized)
+    {
+        MPI_Abort(MPI_COMM_WORLD, code);
+    }
+#endif
+    exit(code);
+}
 
 #ifdef MPI
 /// Size of part `part` when `total` is split into `parts` as evenly as possible, the first parts taking the remainder.
@@ -38,16 +57,11 @@ typedef struct
     long group;
 } Groups;
 
-static Groups make_groups(const long refits, const int nproc, const int rank)
+static Groups make_groups(const long n_groups, const int nproc, const int rank)
 {
     Groups groups;
 
-    groups.n_groups = refits < nproc ? refits : nproc;
-    if (groups.n_groups < 1)
-    {
-        groups.n_groups = 1;
-    }
-
+    groups.n_groups = n_groups;
     groups.group = 0;
     while (rank >= share_start(nproc, groups.n_groups, groups.group) + share_size(nproc, groups.n_groups, groups.group))
     {
@@ -97,7 +111,7 @@ void destroy_cuqdyn_result(CuqdynResult *result)
     free(result);
 }
 
-CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, const char *output_file)
+CuqdynResult *cuqdyn_algo(const char *data_file, const char *output_file)
 {
     int rank;
 
@@ -109,12 +123,43 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
     rank = 0;
 #endif
     CuqdynConf *config = get_cuqdyn_conf(get_cuqdyn_context());
+    const struct SacessConf *sacess_conf = get_sacess_conf(get_cuqdyn_context());
 
     CuqdynData data;
     if (read_data_file(data_file, &data) != 0)
     {
         fprintf(stderr, "Error reading data file: %s\n", data_file);
         exit(1);
+    }
+
+    // Every rank does the same check, so all of them stop.
+    char check_msg[512];
+    if (cuqdyn_check_run_config(config, sacess_conf, &data, check_msg, sizeof(check_msg)) != 0)
+    {
+        fprintf(stderr, "ERROR: invalid configuration for %s: %s\n", data_file, check_msg);
+        exit(1);
+    }
+    bool sacess = false;
+#ifdef MPI
+    const long n_groups = cuqdyn_fit_groups(&config->parallel, nproc, data.m - 1, check_msg, sizeof(check_msg));
+    if (n_groups == 0)
+    {
+        if (rank == 0)
+        {
+            fprintf(stderr, "ERROR: %s\n", check_msg);
+        }
+        destroy_cuqdyn_data(&data);
+        return NULL;
+    }
+    sacess = cuqdyn_uses_sacess(&config->parallel, nproc, n_groups);
+    if (rank == 0)
+    {
+        cuqdyn_print_fit_groups(nproc, data.m - 1, n_groups, sacess, stdout);
+    }
+#endif
+    if (rank == 0)
+    {
+        cuqdyn_print_config_warnings(sacess_conf, sacess, stderr);
     }
 
     N_Vector times = data.times;
@@ -130,20 +175,24 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
     }
 
     const sunrealtype t0 = NV_Ith_S(scaled_times, 0);
-    N_Vector initial_condition = NULL;
+    // Row 1 of the data file has every state, hidden ones included; predictions start there.
+    N_Vector initial_condition = New_Serial(NV_LENGTH_S(data.initial_values));
+    memcpy(NV_DATA_S(initial_condition), NV_DATA_S(data.initial_values),
+           NV_LENGTH_S(data.initial_values) * sizeof(sunrealtype));
 
-    if (config->y0.len == 0)
+    // The cost starts from problem.y0 only if asked to, as the CUQDyn1 scripts do.
+    N_Vector estimation_condition = New_Serial(NV_LENGTH_S(initial_condition));
+    if (config->estimation_initial_condition == ESTIMATION_IC_Y0)
     {
-        // Row 1 of the data file carries a finite value for every state,
-        // hidden ones included, so it is the full initial condition.
-        initial_condition = New_Serial(NV_LENGTH_S(data.initial_values));
-        memcpy(NV_DATA_S(initial_condition), NV_DATA_S(data.initial_values),
-               NV_LENGTH_S(data.initial_values) * sizeof(sunrealtype));
+        memcpy(NV_DATA_S(estimation_condition), config->y0.array, config->y0.len * sizeof(sunrealtype));
     }
     else
     {
-        initial_condition = New_Serial(config->y0.len);
-        memcpy(NV_DATA_S(initial_condition), config->y0.array, config->y0.len * sizeof(sunrealtype));
+        if (config->y0.len != 0 && rank == 0)
+        {
+            fprintf(stderr, "WARNING: problem.y0 is not used, estimation_initial_condition is \"data\"\n");
+        }
+        N_VScale(1.0, initial_condition, estimation_condition);
     }
 
     // observed_data is transposed: rows are measured states, columns time points
@@ -156,8 +205,8 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
     N_Vector initial_params = New_Serial(config->ode_expr.p_count);
 
 #ifdef MPI
-    // Computed by every rank from nproc and m alone, so it needs no communication.
-    const Groups groups = make_groups(m - 1, nproc, rank);
+    // Every rank gets the same groups, so it needs no communication.
+    const Groups groups = make_groups(n_groups, nproc, rank);
     // The group's first rank leads it and reports to rank 0.
     const int is_leader = rank == share_start(nproc, groups.n_groups, groups.group);
     // Refits of the group and the first of them, 1-based like the loop index.
@@ -166,8 +215,17 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
 
     MPI_Comm group_comm;
     MPI_Comm_split(MPI_COMM_WORLD, (int) groups.group, rank, &group_comm);
+
+    // SaCeSS uses every process, and the sequential eSS only the first of each group.
+    const bool runs_full_fit = sacess || rank == 0;
+    const bool runs_refits = sacess || is_leader;
+    const EssComm full_fit_comm = sacess ? MPI_COMM_WORLD : MPI_COMM_SELF;
+    const EssComm refit_comm = sacess ? group_comm : MPI_COMM_SELF;
 #else
-    const EssComm group_comm = ESS_COMM_WORLD;
+    const bool runs_full_fit = true;
+    const bool runs_refits = true;
+    const EssComm full_fit_comm = ESS_COMM_WORLD;
+    const EssComm refit_comm = ESS_COMM_WORLD;
     const int is_leader = 1;
     const long iterations = m - 1;
     const long start_index = 1;
@@ -182,44 +240,16 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
         predicted_params_matrix = NewDenseMatrix(m - 1, config->ode_expr.p_count);
     }
 
-    // The full-data fit, spread over every rank.
+    // The full-data fit.
+    if (runs_full_fit)
     {
         N_Vector texp = copy_vector_remove_indices(scaled_times, create_array((long[]) {}, 0));
         SUNMatrix yexp = copy_matrix_remove_rows(observed_data, create_array((long[]) {}, 0));
 
-        N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
+        N_Vector tmp_initial_condition = copy_vector_remove_indices(estimation_condition, create_array((long[]) {}, 0));
 
-        N_Vector predicted_params = execute_ess_solver(sacess_conf_file, output_file, texp, yexp, tmp_initial_condition,
-                                                       NULL, data.observed_idx, ESS_COMM_WORLD);
-
-        // The solver dimension comes from the sacess config while p_count comes
-        // from the cuqdyn config. A mismatch used to overflow initial_params.
-        // Every rank reads the same configs, so they all bail out together.
-        if (NV_LENGTH_S(predicted_params) != NV_LENGTH_S(initial_params))
-        {
-            if (rank == 0)
-            {
-                fprintf(stderr,
-                        "ERROR: the sacess config declares %ld decision variables but the cuqdyn config declares "
-                        "p_count=%ld. They must match.\n",
-                        NV_LENGTH_S(predicted_params), NV_LENGTH_S(initial_params));
-            }
-            N_VDestroy(predicted_params);
-            N_VDestroy(texp);
-            SUNMatDestroy(yexp);
-            N_VDestroy(tmp_initial_condition);
-            N_VDestroy(initial_condition);
-            N_VDestroy(scaled_times);
-            N_VDestroy(initial_params);
-            destroy_matrix_array(media_matrix);
-            SUNMatDestroy(resid_loo);
-            SUNMatDestroy(predicted_params_matrix);
-            destroy_cuqdyn_data(&data);
-#ifdef MPI
-            MPI_Comm_free(&group_comm);
-#endif
-            return NULL;
-        }
+        N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
+                                                       NULL, data.observed_idx, full_fit_comm);
 
         memcpy(NV_DATA_S(initial_params), NV_DATA_S(predicted_params),
                NV_LENGTH_S(predicted_params) * sizeof(sunrealtype));
@@ -235,17 +265,17 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
     N_Vector residuals = New_Serial(n);
     const long end_index = iterations + start_index;
 
-    for (long i = start_index; i < end_index; ++i)
+    for (long i = start_index; i < end_index && runs_refits; ++i)
     {
         LongArray indices_to_remove = create_array((long[]) {i + 1}, 1);
 
         N_Vector texp = copy_vector_remove_indices(scaled_times, indices_to_remove);
         SUNMatrix yexp = copy_matrix_remove_columns(observed_data, indices_to_remove);
 
-        N_Vector tmp_initial_condition = copy_vector_remove_indices(initial_condition, create_array((long[]) {}, 0));
+        N_Vector tmp_initial_condition = copy_vector_remove_indices(estimation_condition, create_array((long[]) {}, 0));
 
-        N_Vector predicted_params = execute_ess_solver(sacess_conf_file, output_file, texp, yexp, tmp_initial_condition,
-                                                       initial_params, data.observed_idx, group_comm);
+        N_Vector predicted_params = execute_ess_solver(sacess_conf, output_file, texp, yexp, tmp_initial_condition,
+                                                       initial_params, data.observed_idx, refit_comm);
 
         // Only the leader of a group hands the refit on.
         if (!is_leader)
@@ -256,6 +286,13 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
 
         // Saving the ode solution data obtained with the predicted params
         TransposedStates predicted_obs_states = solve_ode(predicted_params, initial_condition, t0, scaled_times, NULL);
+        if (predicted_obs_states == NULL)
+        {
+            // A refit cannot be dropped: its row would be missing.
+            fprintf(stderr, "ERROR: could not integrate the ODE with the parameters refitted without time point %ld\n",
+                    i);
+            cuqdyn_fatal(1);
+        }
 
         for (int j = 0; j < n_obs; ++j)
         {
@@ -336,11 +373,12 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
 #ifdef MPI
     MPI_Comm_free(&group_comm);
 
-    printf("%ld iterations of rank %d finalized\n", iterations, rank);
+    printf("%ld iterations of rank %d finalized\n", runs_refits ? iterations : 0L, rank);
 #endif
 
     if (rank != 0)
     {
+        N_VDestroy(estimation_condition);
         N_VDestroy(initial_condition);
         N_VDestroy(scaled_times);
         N_VDestroy(initial_params);
@@ -384,9 +422,9 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
         fprintf(stderr, "ERROR: could not solve the ODE at the best-fit parameters\n");
         conformal_only_bands(q_low_base, q_up_base, m, n_states, &fim_bands, &hybrid_bands);
     }
-    else if (delta_method_bands(initial_params, initial_condition, t0, scaled_times, media_tot, observed_data,
-                                data.observed_idx, n_obs, predicted_params_matrix, q_low_base, q_up_base, &fim_bands,
-                                &hybrid_bands) != 0)
+    else if (delta_method_bands(initial_params, estimation_condition, initial_condition, t0, scaled_times, media_tot,
+                                observed_data, data.observed_idx, n_obs, predicted_params_matrix, q_low_base, q_up_base,
+                                &fim_bands, &hybrid_bands) != 0)
     {
         fprintf(stderr, "ERROR: the delta-method bands are incomplete\n");
     }
@@ -395,6 +433,7 @@ CuqdynResult *cuqdyn_algo(const char *data_file, const char *sacess_conf_file, c
     SUNMatDestroy(q_up_base);
 
     destroy_matrix_array(media_matrix);
+    N_VDestroy(estimation_condition);
     N_VDestroy(initial_condition);
 
     CuqdynResult *result = create_cuqdyn_result();

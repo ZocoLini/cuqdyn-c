@@ -14,12 +14,14 @@ typedef int EssComm;
 #define ESS_COMM_WORLD 0
 #endif
 
-/// Executes the ESS solver for a given sacess config file using the given objective function.
+struct SacessConf;
+
+/// Executes the ESS solver with the given settings (get_sacess_conf) using the given objective function.
 /// texp, yexp and initial_condition are arguments needed to execute the objective functions, like
 /// the one defined in functions.c.
 /// observed_idx declares which model state each row of yexp measures.
 /// comm is the group of ranks this run gets; ESS_COMM_WORLD gives it every rank.
-N_Vector execute_ess_solver(const char *config_file, const char *output, N_Vector texp, SUNMatrix yexp,
+N_Vector execute_ess_solver(const struct SacessConf *sacess_conf, const char *output, N_Vector texp, SUNMatrix yexp,
                             N_Vector initial_condition, N_Vector initial_params, int *observed_idx, EssComm comm);
 
 #endif // ESS_SOLVER_H
