@@ -515,9 +515,9 @@ cmd_layer5() {
   sleep 2
   run_matlab "$VALIDATION/matlab" \
     "meigo_server('$out/settings.txt', $port, $BASE_SEED, '$out/c')" "$out/meigo_server.log" || {
-      kill "$c_pid" 2>/dev/null || true
-      die "meigo_server failed - see $out/meigo_server.log"
-    }
+    kill "$c_pid" 2>/dev/null || true
+    die "meigo_server failed - see $out/meigo_server.log"
+  }
   wait "$c_pid" || die "pipeline_meigo failed - see $out/c.log"
 
   echo "=== $P_NAME: MATLAB pipeline, same seeds ==="
