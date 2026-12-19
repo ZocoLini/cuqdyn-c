@@ -2,76 +2,74 @@
 
 The C/Rust code in this repository is a transpilation of the MATLAB in
 `CUQDyn1_Plus/` and `CUQDyn/`. This directory checks that the transpilation is
-faithful, on the four models of the CUQDyn1_Plus preprint: `lv2`
-(Lotka-Volterra, one state hidden), `ap` (alpha-pinene, y5 hidden), `sir`
-(only the infected observed) and `nfkb` (15 states, 10 observed, near-singular
-FIM).
+faithful on nine problems, every example of `example-files/`:
 
-**Status: every deterministic layer is green** — 79/79 kernel checks and
-71/71 pipeline checks (lv2 12, ap 12, sir 10, nfkb 37), a few seconds of
-`ctest`. Layer 5 (the C pipeline driven by MATLAB's MEIGO with `dhc`, full
-budgets, 108 launches over the four problems): **no cost mismatch on any
-identical prefix**. On lv2 (31 launches) both sides evaluate the same θ
-sequence for 1390-20814 evaluations per launch and 8 launches stay in
-lock-step to the very end (463 024 identical evaluations in all, the two costs
-agreeing to 5e-9 in the median, 3.4e-5 worst); after a rounding difference
-flips an eSS decision, 19 launches reach the same optimum (θ\* within 1e-4)
-and 4 a neighbouring one with J equal to 8e-5 relative. On sir (31 launches)
-the identical prefix is 179-2743 evaluations and all 31 reach the same
-optimum; on ap (9 launches) it is 348-1173, 3 reach the same optimum and 6 a
-neighbouring one with J equal to 6e-8 (its flat basin). Final θ̂, medians and
-bands agree to 6e-3 (lv2, whose ensemble holds the 4 neighbouring optima),
-7e-4 (ap) and 7e-8 (sir). On nfkb (37 launches) the identical prefix is
-638-726 evaluations, with the costs
-agreeing to 3.4e-6 (3.1e-4 worst, the stiff model's integration tolerance);
-after the flip every launch lands in a different basin of its non-identifiable
-landscape (J 0.3-76% apart), so its final outputs (θ̂ 10%, medians 7%, bands
-56%, Cov_p 75%) are informative only, as designed.
+| Preset | Example | Observed | MATLAB reference |
+|---|---|---|---|
+| `lv2` | `lotka-volterra-partobs` | y1 of 2 | `CUQDyn1_Plus.m` |
+| `ap` | `alpha-pinene-partobs` | y1-y4 of 5 | `CUQDyn1_Plus.m` |
+| `sir` | `sir-partobs` | y2 of 3 | `CUQDyn1_Plus.m` |
+| `nfkb` | `nfkb-partobs` | 10 of 15 | `CUQDyn1_Plus.m` |
+| `lc2` | `linear-cascade-partobs` | y2 of 2 | `CUQDyn1_Plus.m` |
+| `lc3` | `linear-cascade3-partobs` | y3 of 3 | `CUQDyn1_Plus.m` |
+| `lv-full` | `lotka-volterra` | all | `CUQDyn1.m` |
+| `ap-full` | `alpha-pinene` | all | `CUQDyn1.m` |
+| `logistic` | `logistic` | all | `CUQDyn1.m` |
 
-Those layer-5 figures were measured on drago before the JSON configuration. The
-two linear cascades, which are not presets (see "Adding a problem"), ran layer
-5 and the six problems layer 6 on 2026-12-17 with the JSON configuration
-(MATLAB R2024a on Windows, the C in WSL):
+The partially observed problems are compared with CUQDyn1_Plus. The fully
+observed ones are compared with the original `CUQDyn1.m`, which is the method
+of the published CUQDyn paper; CUQDyn1_Plus has no fully observed example.
 
-- **Layer 5, linear cascades**: no cost mismatch on any identical prefix. With
-  two states all 41 launches reach the same optimum and the final outputs agree
-  to 4e-8. With three states 29 of 36 launches reach the same optimum, 4 the
-  solution with k1 and k2 exchanged and 3 are just over the 1e-4 tolerance,
-  with J equal to 1e-7 in all 7; the bands agree to 4e-6.
-- **Layer 6, serial build** (10 seeds per side, C / MATLAB ratio of the medians
-  over the seeds):
+## Status
 
-| Problem | θ̂ | LOO-median parameters | Band widths | Coverage, MATLAB and C |
+Measured on drago.csic.es (MATLAB R2024b) on 2026-12-18 and 2026-12-19, with
+the examples as they are: `nl2sol.dn2gb` as local solver on the C side.
+
+- **Layers 1-4, deterministic: no failure.** Layer 1, 79/79 kernel checks.
+  Layers 2 and 4, 112 checks (lv2 12, ap 12, sir 10, nfkb 37, lc2 10, lc3 11,
+  lv-full 7, ap-full 8, logistic 5). Layer 3, the cost of every point of a
+  recorded MATLAB search: within 1e-3 on all problems, with two known
+  exceptions. On nfkb, 40 of 20629 points lie between 1e-3 and 1.6e-3 at the
+  rtol 1e-6 of the example: CVODES is less accurate than `ode15s` there, and at
+  rtol 1e-8 on both sides the largest difference is 2.2e-5. Its tolerance is
+  2e-3. On logistic, one point of 3033 sits on a bound (r = K = 0), where MATLAB
+  returns its penalty and CVODES integrates.
+- **Layer 5, the C pipeline driven by MATLAB's MEIGO**, with the local solver
+  of each reference, full budgets, 236 launches: no cost mismatch while both
+  sides evaluate the same points, except one launch of ap-full at 1.5e-4 (its
+  example integrates at rtol 1e-4). After a rounding difference changes an eSS
+  decision, the final bands agree to 1e-4 or better on lv2, ap, sir, lc2, lc3
+  and logistic, 4e-4 on ap-full and 1.3e-2 on lv-full. On nfkb the two searches
+  part after about 650 evaluations, every launch ends in another point of a
+  flat valley on each side and neither converges in 20000 evaluations (costs
+  320-804 on both sides), so its final outputs are informative only.
+- **Layer 6, the production CLI against MATLAB**, 10 seeds per side. Every
+  `theta_hat` is judged by the same cost; the band widths are the C / MATLAB
+  ratio of the medians and their distance over the spread of the seeds (below
+  1, the sides differ less than the seeds of one side):
+
+| Problem | Cost of theta_hat, median C / MATLAB | Band widths C / MATLAB | Distance / spread | Coverage C / MATLAB |
 |---|---|---|---|---|
-| `linear-cascade-partobs` | 1.000 | 1.000 | 1.000 | 1.000 on both |
-| `lotka-volterra-partobs` | 0.999-1.001 | 1.000 | 1.000-1.001 | 1.000 on both |
-| `alpha-pinene-partobs` | 1.000 | 0.999-1.000 | 1.000-1.001 | 1.000 on both |
-| `sir-partobs` | 1.000 | 1.000 | 1.000 | 1.000 on both |
-| `linear-cascade3-partobs`, seeds with k1 > k2 | 1.000 | - | 1.000 | 0.343, 1.000, 1.000 on both |
-| `linear-cascade3-partobs`, seeds with k1 < k2 | 1.000 | - | 1.000 | 0, 0, 1.000 on both |
-| `nfkb-partobs` | 0.12-7.4 | 0.24-8.1 | 0.94-1.52 observed, 0.89-5.3 hidden | 1.000 on both |
+| `lv2` | 27.8516 / 27.8515 | 1.000-1.001 | up to 1.4 | 1.000 / 1.000 |
+| `ap` | 718.168 / 718.168 | 1.000-1.001 | up to 0.7 | 1.000 / 1.000 |
+| `sir` | 18.4858 / 18.4858 | 1.000 | 0.0002 | 1.000 / 1.000 |
+| `nfkb` | 331.05 / 332.04 | 0.85-3.2 | up to 1.2 | 1.000 / 1.000 |
+| `lc2` | 23.7441 / 23.7441 | 1.000 | 0.00001 | 1.000 / 1.000 |
+| `lc3` | 40.8797 / 40.8797 | 0.73, 1.38, 1.000 | 1.3, 1.3, 0.00004 | 0.24, 0.70, 1.000 / 0.10, 0.30, 1.000 |
+| `lv-full` | 233.941 / 233.942 | 1.000-1.001 | up to 0.41 | 1.000 / 1.000 |
+| `ap-full` | 784.411 / 784.410 | 1.000-1.004 | up to 0.87 | 1.000 / 1.000 |
+| `logistic` | 659.04 / 659.04 | 1.000 | 0.03 | 1.000 / 1.000 |
 
-With only its last state observed, the three-state cascade fits equally well
-with k1 and k2 exchanged, and the seed decides which solution comes out (k1 >
-k2, the true order, in 3 MATLAB and 8 C seeds). Within each solution both
-sides give the same bands, and with the wrong one the bands of the two hidden
-states miss the truth on both sides: a limit of the method, not of the port.
-nfkb spreads as its non-identifiability dictates (its MATLAB seeds were run on
-drago, R2024b). Its hidden-state bands follow the cost of the full-data fit,
-which is worse on the C side: J(θ̂) has a median of 425 over the C seeds (352-734)
-and of 332 over the MATLAB ones (331-336). The C seeds of the previous campaign,
-before the JSON configuration, gave 423 (363-595), so this is not new: it is
-`dhc` against `lsqnonlin` (see "What is known to differ").
-
-- **Layer 6 under MPI**: with 8 processes and no split options the results are
-  the serial ones byte for byte (2 seeds of each of the six problems). With
-  SaCeSS in every fit (`--np=16 --parallel_fits=4 --sacess_workers=3`, the same
-  budget) the LOO-median parameters stay within 0.3% of the serial run and the
-  band widths within 2% on all but nfkb. The full-data fit is the one that gets
-  short of evaluations: on `linear-cascade-partobs` (1000 evaluations shared by
-  16 processes) θ̂ spreads 0.99-1.04 and the coverage of the hidden state falls
-  to 0.80; with 16000 evaluations both are as in the serial run (see "Layer 6
-  under MPI").
+  lc3 fits equally well with k1 and k2 exchanged (the same cost, 40.8797), and
+  each seed lands on one of the two: with the wrong one the bands of the hidden
+  y1 and y2 miss the truth on both sides, a limit of the method, not of the
+  port. One MATLAB seed of lv-full stops at a cost of 38558. On nfkb the C fits
+  are as good as or better than the MATLAB ones, all at the noise level, and
+  the hidden bands differ less than the seeds of one side. With 200000
+  evaluations instead of 20000, 6 of the 10 C seeds give the same `theta_hat`
+  and the hidden widths still vary 20 times between seeds: the spread comes
+  from the flat directions of its FIM (condition number 2e8-5e8), not from the
+  budget.
 
 Layers 1-4 need no MATLAB: their references are versioned as plain text.
 
@@ -107,8 +105,8 @@ layer freezes everything the previous one could not.
 Layers 1-4 and the layer-5 loopback are `ctest` gates. Layers 5 and 6 are
 reports to read, not gates.
 
-Key results of layers 2 and 4: conformal bands machine-exact on all four
-models; trajectories and sensitivities agree to 1e-7..1e-4 (two correct
+Key results of layers 2 and 4: conformal bands machine-exact on every
+problem; trajectories and sensitivities agree to 1e-7..1e-4 (two correct
 integrators at rtol 1e-6); delta-method bands of hidden states to 1e-5 (2.9% on
 NF-kB, consistent with its cond(FIM) ~ 3e8).
 
@@ -118,7 +116,7 @@ NF-kB, consistent with its cond(FIM) ~ 3e8).
 validation/
 ├── README.md
 ├── run_validation.sh     the single entry point: build, layer N, references, report
-├── CMakeLists.txt        the ctests (layer1_golden, layer2_4_<model>, layer3_lv2,
+├── CMakeLists.txt        the ctests (layer1_golden, layer2_4_<name>, layer3_<name>,
 │                         layer5_loopback_lv2)
 ├── cmake/register.cmake  registers this directory in a build without editing the
 │                         top-level CMakeLists.txt
@@ -193,7 +191,7 @@ C=$HOME/cuqdyn-c
 validation/run_validation.sh build   --c_repo=$C   # ~10 min the first time (GSL, CVODES)
 validation/run_validation.sh layer 1 --c_repo=$C   # algebra kernels, 79 checks
 validation/run_validation.sh layer 2 --c_repo=$C   # integration + sensitivities, and layer 4
-validation/run_validation.sh layer 3 --c_repo=$C   # cost replay (lv2)
+validation/run_validation.sh layer 3 --c_repo=$C   # cost replay
 validation/run_validation.sh layer 4 --c_repo=$C   # the same comparator as layer 2
 ```
 
@@ -209,7 +207,7 @@ CUQDyn1_Plus installation at hand they are regenerated by the same script (see
 ```bash
 M=$HOME/CUQDyn1_Plus
 validation/run_validation.sh references --c_repo=$C --matlab_repo=$M --problem=lv2   # one problem, layers 1-4
-validation/run_validation.sh references --c_repo=$C --matlab_repo=$M                 # all four, nfkb takes hours
+validation/run_validation.sh references --c_repo=$C --matlab_repo=$M                 # all of them, nfkb takes hours
 ```
 
 `build` configures `build/release-serial/` with
@@ -226,7 +224,8 @@ cd build/release-serial && ctest -R "layer1|layer2_4|layer3|layer5_loopback" --o
 - `layer2_4_<model>` — layers 2 and 4 per model, in one binary. Whichever of
   the two has no sections in `references/<model>.txt` is skipped; with neither,
   the test reports SKIP (exit 77).
-- `layer3_lv2` — layer 3 (lv2; the other problems have no recorded search yet).
+- `layer3_<name>` — layer 3, with the tolerance of the preset (none for
+  logistic, see Status).
 - `layer5_loopback_lv2` — the layer-5 binary with its optimiser answered by a
   built-in loopback (returns a fixed θ): the whole plumbing of the pipeline
   with a substituted optimiser, without MATLAB.
@@ -240,7 +239,8 @@ reference fails with a message rather than reading past the end of a matrix.
 Layers 5 and 6 run the whole pipeline on both sides, so they need, on the same
 machine as the C build: MATLAB R2024a or later with the Optimization Toolbox,
 the CUQDyn1_Plus installation (`--matlab_repo=DIR`, always given, like
-`--c_repo=DIR`), MEIGO64 (`--meigo=DIR`, `$MEIGO64_PATH`, or the copy under
+`--c_repo=DIR`), for the fully observed presets the Matlab examples of the
+original CUQDyn (`--cuqdyn_repo=DIR`), MEIGO64 (`--meigo=DIR`, `$MEIGO64_PATH`, or the copy under
 `CUQDyn/Matlab/`), and a `python3` with numpy for the reports (`--python=EXE`).
 
 ```bash
@@ -276,15 +276,20 @@ library's real `obj_func`; on the MATLAB side through the published
 tolerances). The MATLAB copy computes its sensitivities with CVODES too
 (`odeSensitivity`), like the C port; they agree with the layer-2 complex-step
 references to ~1e-4 and reproduce the layer-4 delta bands to ~1e-5. MEIGO runs
-with `dhc` as its local solver, the gradient-free solver the sacess configs use
-(`tol 2`): `lsqnonlin`, the reference setting, works on the residual vector with
-finite-difference Jacobians and turns a 1e-10 disagreement between the two
-CVODES costs into a slow drift of θ that no eSS decision ever took, whereas
-`dhc` only compares costs, so the two sides can part only on a discrete
-decision. `CUQDYN_L5_LOCAL_SOLVER=lsqnonlin` restores the reference local solver.
+with `dhc` as its local solver by default: it only compares costs, so the two
+sides can part only on a discrete decision. `CUQDYN_L5_LOCAL_SOLVER=reference`
+keeps the local solver of the MATLAB reference (`lsqnonlin` for CUQDyn1_Plus,
+`nl2sol` for CUQDyn1.m), as in the campaign of the Status section; the two
+sides then part sooner, because those solvers build finite-difference
+Jacobians that amplify rounding.
 
-**Layer 6** runs the production CLI (`SACESS_SEED=k`) and `CUQDyn1_Plus.m`
-(`rng(k)`) N times each and compares the distributions. `--side=c`,
+**Layer 6** runs the production CLI (`SACESS_SEED=k`) and the MATLAB reference
+(`CUQDyn1_Plus.m` or `CUQDyn1.m`, `rng(k)`) N times each and compares the
+distributions, with no verdicts: the two sides use different integrators and
+optimisers. The report gives the cost each side reached, every `theta_hat`
+judged by the C cost at tolerances 100 times tighter than those of the run, and
+for every parameter and band width the distance between the medians over the
+larger IQR of the two sides, at least 0.1% of the MATLAB median. `--side=c`,
 `--side=matlab` and `--side=report` run one half, for when the two sides live on
 different machines: copy `results/layer6/<name>/` across and run the report.
 
@@ -324,8 +329,9 @@ validation/run_validation.sh layer 6 --c_repo=$C --matlab_repo=$M --problem=lv2 
 ```
 
 Both layers take their budget from the `PRESETS` table of `run_validation.sh`,
-the budget of the MATLAB runs the references were frozen with (20000
-evaluations for lv2, sir and nfkb, 10000 for ap), and hand the same number to
+the budget of the MATLAB runs the references were frozen with (the
+`PRESETS` table: 20000 evaluations for lv2, sir and nfkb, 10000 for ap, 3000
+for the CUQDyn1.m examples), and hand the same number to
 MEIGO. An example may carry another one (sir has the 1000 of the MATLAB example
 script), so the harness runs a copy of `ess_cuqdyn.json` with
 `opt_solver.run.stopping_criteria.maxevaluation` replaced, written next to the
@@ -356,9 +362,10 @@ Nothing a run writes is versioned. Everything lands under `--output_dir`
 
 ## Adding a problem
 
-A problem is a directory on each side; nothing in the harness knows the four
-models by name beyond the `PRESETS` table at the top of `run_validation.sh`,
-which maps `--problem=lv2|ap|sir|nfkb` to the two directories.
+A problem is a directory on each side; nothing in the harness knows the nine
+problems by name beyond the `PRESETS` table at the top of `run_validation.sh`,
+which maps `--problem=NAME` to the two directories and to the reference,
+CUQDyn1_Plus or CUQDyn1.m.
 
 | Side | What | Option |
 |---|---|---|
@@ -428,9 +435,8 @@ Only needed when the MATLAB reference itself changes, or to check that your
 MATLAB reproduces them: layers 1 and 2 are deterministic (expect differences at
 the last digits across MATLAB releases); layers 3 and 4 are seeded MEIGO runs
 (seeds 20260828 and 20260819), repeatable on one MATLAB release. nfkb's layer 4
-takes about two hours. `tolerances.txt` is never overwritten. The committed
-references carry a layer-3 section for lv2 only; the other problems get one
-the next time their references are regenerated.
+takes about two hours. `tolerances.txt` is never overwritten. Every committed
+reference carries a layer-3 section.
 
 The MATLAB entry points are `matlab/gen_golden.m` (no problem involved),
 `matlab/gen_baseline.m` (layers 2, 4 and the MATLAB side of 6) and
@@ -451,6 +457,7 @@ never overwrites one):
 |---|---|---|---|---|
 | `layer2_traj` | 1e-4 | 5e-4 | 5e-4 | both integrate at RelTol 1e-6; two correct solvers agree to that order (ap has a long horizon with tiny rate constants) |
 | `layer2_sens` | 5e-3 | 1e-2 | 1e-2 | complex step is exact, CVODES sensitivities carry their own integration error |
+| `layer3_cost` | 1e-3 | 1e-3 | 2e-3 | the C cost against the MATLAB cost at the same θ (1e-3 when absent). nfkb: at rtol 1e-6 CVODES is less accurate than `ode15s`; at rtol 1e-8 on both sides they agree to 2.2e-5 |
 | `layer4_conformal` | 1e-9 | 1e-9 | 1e-9 | identical inputs and the same quantile algorithm: more than this is a bug |
 | `layer4_delta` | 1e-2 | 5e-2 | 1e-1 | inherits the sensitivity error through the inverse of the FIM |
 | `layer4_covp` | (= delta) | (= delta) | 1e3 | at cond(FIM) ~ 3e8 the element-wise covariance is regularisation-dominated on both sides; the bands and `std_y` are the meaningful comparison |
@@ -549,17 +556,21 @@ How it is obtained:
   is unaffected (it injects MATLAB's ensemble); layer 5 starts every launch
   from the guess on both sides (the substituted optimiser ignores the warm
   start); layer 6 measures the production C as it is, warm start included.
-- **Layer 6 compares two different optimisers** (sacess with `dhc`, MEIGO with
-  `lsqnonlin`), each with its own randomness, so its numbers are what they are:
+- **Layer 6 compares two different optimisers** (eSS with `nl2sol.dn2gb` on the C
+  side, MEIGO with `lsqnonlin` for CUQDyn1_Plus and `nl2sol` for CUQDyn1.m), each with its own randomness, so its numbers are what they are:
   on nfkb the parameter medians differ several-fold between the two because the
   problem is non-identifiable, not because of the port — layer 5 is the
   deterministic check of the same pipeline.
-- **Local solver.** MEIGO uses `lsqnonlin`, the sacess configs use `dhc`. This
+- **Local solver.** The examples use `nl2sol.dn2gb`, with the Jacobian from the
+  CVODES sensitivities; CUQDyn1_Plus uses `lsqnonlin` and CUQDyn1.m `nl2sol`. This
   is a legitimate difference between two optimisers and belongs to what layer 6
-  measures; layer 5 removes it by using MEIGO on both sides, with `dhc` (see
-  above). The scale is the same on both sides: the random solutions are
+  measures; layer 5 removes it by using MEIGO on both sides (see above). The scale is the same on both sides: the random solutions are
   generated in log scale (`log_var` in MEIGO, `log_scale` in sacess) and the
   search is in normal scale.
+- **The initial condition of the fully observed alpha-pinene.** CUQDyn1.m fits
+  from the fixed [100 0 0 0 0] of `prob_mod_ap.m` and predicts from the first
+  data row. The example does the same with
+  `cuqdyn-c_options.estimation_initial_condition = "y0"`.
 - **The weak-direction reliability diagnostic** (`local_reliability()` in
   `cuqdyn_fim_covariance.m`, Algorithm 4 step 8 of the paper) is not ported:
   `cuqdyn-c_options.fim.weak_fraction_threshold` is parsed from the configuration but never read.
