@@ -267,6 +267,8 @@ def convert_cuqdyn(path, raw):
     alp = child_text(root, "alp", root.tagName)
     if alp is not None:
         options.append(("alp", json_number(alp, "alp")))
+    if y0 is not None:
+        options.append(("estimation_initial_condition", "y0"))
 
     cost = child(root, "cost")
     if cost is not None:

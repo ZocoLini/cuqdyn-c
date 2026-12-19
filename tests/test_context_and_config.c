@@ -94,6 +94,7 @@ static void check_cuqdyn_conf_layout(void)
             offsetof(CuqdynConf, time_scaling),
             y + offsetof(Y0, len),
             y + offsetof(Y0, array),
+            offsetof(CuqdynConf, estimation_initial_condition),
             offsetof(CuqdynConf, alp),
             c + offsetof(CostOptions, residual_model),
             c + offsetof(CostOptions, sigma_len),
@@ -143,6 +144,7 @@ int main()
 
     assert(config->y0.len == 0);
     assert(config->y0.array == NULL);
+    assert(config->estimation_initial_condition == ESTIMATION_IC_DATA);
 
     // Neither key is in the file.
     assert(config->parallel.parallel_fits == 0);
