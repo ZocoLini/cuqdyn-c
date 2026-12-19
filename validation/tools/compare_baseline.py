@@ -6,10 +6,16 @@ test_cost_replay; this script handles the only layer where a scalar pass/fail
 makes no sense, because both sides ran a stochastic optimiser. Instead it
 compares the two *distributions*:
 
-  - per-parameter theta_hat: median and IQR side by side, plus the ratio of
-    medians and whether the IQRs overlap;
-  - band width per state (mean over time of q_up - q_low): ratio of medians;
+  - the cost each side reached, every theta_hat judged by one cost: the C
+    cost at tolerances 100 times tighter than the run's;
+  - per-parameter theta_hat: median and IQR side by side, the ratio of
+    medians and their distance in units of the seed spread (the larger IQR);
+  - band width per state (mean over time of q_up - q_low): medians, their
+    ratio and their distance in units of the seed spread;
   - empirical coverage of the true trajectory by the bands, per state.
+
+No thresholds: the two sides use different integrators and optimisers, so a
+difference is read against the spread of each side over its own seeds.
 
 Usage (run_validation.sh layer 6 calls it like this):
     python3 compare_baseline.py lv2 --matlab-dir OUT/matlab --c-dir OUT/c         --report OUT/report.md
@@ -24,7 +30,9 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
 
@@ -154,36 +162,94 @@ def param_table(mat_seeds, c_seeds, key, title):
     med_m, med_c = np.median(m, axis=0), np.median(c, axis=0)
     lo_m, hi_m = iqr(m)
     lo_c, hi_c = iqr(c)
-    # A strongly identified problem collapses both IQRs to near-zero width at
-    # slightly offset points; strict interval intersection then reports "NO"
-    # for medians that agree to 4 digits. Count as agreement either real
-    # overlap or medians within 0.1% of each other.
-    med_close = np.abs(med_c - med_m) <= 1e-3 * np.maximum(np.abs(med_m), 1e-300)
-    overlap = ((lo_m <= hi_c) & (lo_c <= hi_m)) | med_close
+    spread = spread_units(med_c - med_m, hi_m - lo_m, hi_c - lo_c, med_m)
     with np.errstate(divide="ignore", invalid="ignore"):
         ratio = np.where(med_m != 0, med_c / med_m, np.nan)
 
     lines = [
         f"### {title}",
         "",
-        "| param | MATLAB median [IQR] | C median [IQR] | C/MATLAB | IQRs overlap |",
+        "| param | MATLAB median [IQR] | C median [IQR] | C/MATLAB | distance / spread |",
         "|---|---|---|---|---|",
     ]
     for j in range(m.shape[1]):
         lines.append(
             f"| p{j + 1} | {med_m[j]:.4g} [{lo_m[j]:.4g}, {hi_m[j]:.4g}] "
             f"| {med_c[j]:.4g} [{lo_c[j]:.4g}, {hi_c[j]:.4g}] "
-            f"| {ratio[j]:.3f} | {'yes' if overlap[j] else '**NO**'} |"
+            f"| {ratio[j]:.3f} | {spread[j]:.2g} |"
         )
     lines.append("")
-    n_no = int((~overlap).sum())
     lines.append(
-        f"Parameters in disagreement (no IQR overlap and medians >0.1% apart): "
-        f"**{n_no} / {m.shape[1]}**. "
-        "With >=10 seeds per side, more than one deserves a look."
+        f"Medians farther apart than the seed spread (distance / spread > 1; spread: the larger IQR, at least 0.1% of the MATLAB median): "
+        f"{int((spread > 1).sum())} / {m.shape[1]}."
     )
     lines.append("")
-    return lines, overlap
+    return lines
+
+
+# Below this relative difference two integrators and optimisers are not told apart.
+RESOLUTION = 1e-3
+
+
+def spread_units(diff, width_m, width_c, median):
+    """|diff| over the larger IQR of the two sides, at least RESOLUTION * |median|."""
+    width = np.maximum(np.maximum(width_m, width_c), RESOLUTION * np.abs(median))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = np.abs(diff) / width
+    out[np.abs(diff) == 0] = 0.0
+    return out
+
+
+def judged_costs(seeds, judge):
+    """The cost of each seed's theta_hat by the judge (test_cost_replay, config, data)."""
+    binary, config, data = judge
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(config, encoding="utf-8") as f:
+            conf = json.load(f)
+        tol = conf["problem"]["cvodes_tolerances"]
+        tol["rtol"] = tol["rtol"] / 100
+        tol["atol"] = [a / 100 for a in tol["atol"]]
+        tight = os.path.join(tmp, "judge.json")
+        with open(tight, "w", encoding="utf-8") as f:
+            json.dump(conf, f)
+        thetas = np.array([s["theta_hat"] for s in seeds])
+        ref = os.path.join(tmp, "evals.txt")
+        with open(ref, "w") as f:
+            f.write(f"[evals]\n{thetas.shape[0]} {thetas.shape[1]}\n")
+            for t in thetas:
+                f.write(" ".join(repr(float(x)) for x in t) + " 0\n")
+        out = subprocess.run(
+            [binary, ref, tight, data, "-"], capture_output=True, text=True, check=False
+        ).stdout
+    costs = {int(k): float(v) for k, v in re.findall(r"^J_c (\d+) (\S+)$", out, re.M)}
+    return np.array([costs.get(k, np.nan) for k in range(len(seeds))])
+
+
+def cost_table(mat_seeds, c_seeds, judge):
+    jm, jc = judged_costs(mat_seeds, judge), judged_costs(c_seeds, judge)
+    lines = [
+        "### Cost reached (theta_hat, one judge)",
+        "",
+        "| side | median | min | max |",
+        "|---|---|---|---|",
+    ]
+    for name, j in (("MATLAB", jm), ("C", jc)):
+        lines.append(
+            f"| {name} | {np.nanmedian(j):.6g} | {np.nanmin(j):.6g} | {np.nanmax(j):.6g} |"
+        )
+    lines += [
+        "",
+        "Every theta_hat is judged by the same cost: the C cost with tolerances "
+        "100 times tighter than the run's. Lower is a better fit.",
+        "",
+        "Per seed, sorted: "
+        + ", ".join(
+            f"{name} {v:.6g}"
+            for v, name in sorted([(v, "M") for v in jm] + [(v, "C") for v in jc])
+        ),
+        "",
+    ]
+    return lines
 
 
 def band_tables(mat_seeds, c_seeds, truth, times):
@@ -193,6 +259,9 @@ def band_tables(mat_seeds, c_seeds, truth, times):
     mean_w_c = widths_c[:, 1:, :].mean(axis=1)
     med_w_m = np.median(mean_w_m, axis=0)
     med_w_c = np.median(mean_w_c, axis=0)
+    lo_m, hi_m = iqr(mean_w_m)
+    lo_c, hi_c = iqr(mean_w_c)
+    spread = spread_units(med_w_c - med_w_m, hi_m - lo_m, hi_c - lo_c, med_w_m)
 
     cov_m = coverage(mat_seeds, truth)
     cov_c = coverage(c_seeds, truth)
@@ -201,16 +270,25 @@ def band_tables(mat_seeds, c_seeds, truth, times):
     lines = [
         "### Bands per state",
         "",
-        "| state | MATLAB median width | C median width | C/MATLAB | MATLAB coverage | C coverage |",
-        "|---|---|---|---|---|---|",
+        "| state | MATLAB median width [IQR] | C median width [IQR] | C/MATLAB "
+        "| distance / spread | MATLAB coverage | C coverage |",
+        "|---|---|---|---|---|---|---|",
     ]
     for k in range(ns):
         with np.errstate(divide="ignore", invalid="ignore"):
             r = med_w_c[k] / med_w_m[k] if med_w_m[k] != 0 else np.nan
         lines.append(
-            f"| y{k + 1} | {med_w_m[k]:.4g} | {med_w_c[k]:.4g} | {r:.3f} "
-            f"| {cov_m[k]:.3f} | {cov_c[k]:.3f} |"
+            f"| y{k + 1} | {med_w_m[k]:.4g} [{lo_m[k]:.4g}, {hi_m[k]:.4g}] "
+            f"| {med_w_c[k]:.4g} [{lo_c[k]:.4g}, {hi_c[k]:.4g}] | {r:.3f} "
+            f"| {spread[k]:.2g} | {cov_m[k]:.3f} | {cov_c[k]:.3f} |"
         )
+    lines.append("")
+    lines.append(
+        "distance / spread: the distance between the medians over the larger "
+        "IQR of the two sides, or over 0.1% of the MATLAB median when the seeds "
+        "of both sides agree more closely than that. Below 1, the sides differ "
+        "less than the seeds of one side among themselves."
+    )
     lines.append("")
     lines.append(
         "Coverage = fraction of points (t>0, all seeds) where the true "
@@ -332,6 +410,12 @@ def main():
         help="the C side was the MPI build under NP processes, with this configuration",
     )
     ap.add_argument(
+        "--judge",
+        nargs=3,
+        metavar=("TEST_COST_REPLAY", "CONFIG", "DATA"),
+        help="judge every theta_hat with the C cost of this configuration",
+    )
+    ap.add_argument(
         "--c-split",
         default="",
         metavar="OPTIONS",
@@ -386,13 +470,14 @@ def main():
         "",
     ]
 
-    t1, _ = param_table(
+    if args.judge:
+        lines += cost_table(mat_seeds, c_seeds, args.judge)
+    lines += param_table(
         mat_seeds, c_seeds, "theta_hat", "theta_hat (fit on the full data)"
     )
-    t2, _ = param_table(
+    lines += param_table(
         mat_seeds, c_seeds, "params_median", "Median parameters of the LOO ensemble"
     )
-    lines += t1 + t2
     lines += band_tables(mat_seeds, c_seeds, truth, times)
     lines += timing_table(mat_seeds, c_seeds, mpi)
     report = args.report

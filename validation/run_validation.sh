@@ -621,7 +621,8 @@ cmd_layer6() {
       [ ${#split[@]} = 0 ] || [ "$PARALLEL_FITS" = "$NP" ] || note+=("--c-split=${split[*]}")
     fi
     "$PYTHON" "$VALIDATION/tools/compare_baseline.py" "$P_NAME" --c-dir "$c_out" \
-      --matlab-dir "$out/matlab" --report "$report" ${note[@]+"${note[@]}"}
+      --matlab-dir "$out/matlab" --report "$report" ${note[@]+"${note[@]}"} \
+      --judge "$BIN/test_cost_replay" "$P_CUQDYN" "$P_DATA"
   fi
 }
 
@@ -761,7 +762,7 @@ cmd_report() {
       echo "## ${f#"$OUTPUT_DIR"/}"
       echo
       # The per-launch tables stay in the layer's own report.
-      grep -E '^(Launches|MATLAB:|C:  |Parameters in disagreement)|^\| (theta_hat|params_median|q_low|q_up|cov_p|std_y) ' "$f" || true
+      grep -E '^(Launches|MATLAB:|C:  |Medians farther)|^\| (MATLAB|C|theta_hat|params_median|q_low|q_up|cov_p|std_y) ' "$f" || true
     done
   } >"$out"
   echo "Report written: $out"

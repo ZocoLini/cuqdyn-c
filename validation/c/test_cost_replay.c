@@ -13,6 +13,8 @@
  *
  *   ./test_cost_replay <references/<model>.txt> <ess_cuqdyn.json> <data_file> [rel_tol]
  *
+ * With "-" as rel_tol it only prints the C cost of every point (layer 6 uses it).
+ *
  * The recorded search is the [evals] section of the model's reference file
  * ("n_evals n_params", then one row "theta_1 ... theta_p J" per evaluation).
  *
@@ -27,6 +29,7 @@
 #include <nvector/nvector_serial.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sunmatrix/sunmatrix_dense.h>
 
 #include "config.h"
@@ -45,7 +48,8 @@ int main(int argc, char *argv[])
         return 2;
     }
     double rel_tol = 1e-3;
-    if (argc > 4 && !parse_double(argv[4], &rel_tol))
+    const int print_only = argc > 4 && strcmp(argv[4], "-") == 0;
+    if (argc > 4 && !print_only && !parse_double(argv[4], &rel_tol))
     {
         fprintf(stderr, "ERROR: rel_tol is not a number: %s\n", argv[4]);
         return 2;
@@ -124,6 +128,11 @@ int main(int argc, char *argv[])
         /* The C cost, assembled from the same primitives obj_func uses:
          * integrate every state, keep the observed rows, weight, square, sum. */
         TransposedStates states = solve_ode(theta, y0, t0, data.times, NULL);
+        if (states == NULL && print_only)
+        {
+            printf("J_c %ld nan\n", k);
+            continue;
+        }
         if (states == NULL)
         {
             /* MATLAB integrated this point and CVODES could not: that IS a
@@ -145,6 +154,12 @@ int main(int argc, char *argv[])
             }
         }
         SUNMatDestroy(states);
+
+        if (print_only)
+        {
+            printf("J_c %ld %.17g\n", k, j_c);
+            continue;
+        }
 
         const double rel = fabs(j_c - j_matlab) / (fabs(j_matlab) > 1e-300 ? fabs(j_matlab) : 1.0);
         sum_rel += rel;
