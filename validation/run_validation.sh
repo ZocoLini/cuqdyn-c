@@ -10,7 +10,10 @@
 #   references    regenerate the versioned MATLAB references of layers 1-4 for a
 #                 problem (validation/references/<name>.txt, plus golden.txt for
 #                 layer 1), after checking that the C and the MATLAB side define
-#                 the same problem
+#                 the same problem, and record the sha256 of the MATLAB code
+#                 they come from in references/matlab_checksums.txt
+#   checksums     check that the MATLAB code is still the code the references
+#                 come from (default: the copies in --c_repo)
 #   report        gather every report under --output_dir into REPORT.md
 #
 # The problem, as the directory that defines it on each side
@@ -300,7 +303,7 @@ free_port() {
 # A problem is a directory on each side. select_problem takes a preset line
 # ("name c_dir matlab_dir budget matlab_name reference") or the command-line
 # options and fills these values, the paths absolute.
-P_NAME="" P_CUQDYN="" P_DATA="" P_MATLAB="" P_MATLAB_NAME="" P_BUDGET="" P_SACESS="" P_KIND=""
+P_NAME="" P_CUQDYN="" P_DATA="" P_MATLAB="" P_MATLAB_DIR="" P_MATLAB_NAME="" P_BUDGET="" P_SACESS="" P_KIND=""
 
 under_repo() {
   # under_repo <repo> <path>: absolute as given, otherwise relative to the repo
@@ -336,6 +339,7 @@ select_problem() {
   base="$MATLAB_REPO"
   [ "$P_KIND" = plus ] || base="$CUQDYN_REPO"
   P_MATLAB=""
+  P_MATLAB_DIR="$matlab_dir"
   if [ -n "$matlab_dir" ] && [ -n "$base" ]; then
     P_MATLAB="$(under_repo "$base" "$matlab_dir")"
   elif [ -n "$matlab_dir" ]; then
@@ -714,6 +718,7 @@ cmd_references() {
   echo "=== layer 1: golden vectors ==="
   run_matlab "$VALIDATION/matlab" "gen_golden('$VALIDATION/references/golden.txt', '$MATLAB_REPO')" \
     "$OUTPUT_DIR/references/layer1.log" || die "gen_golden failed - see $OUTPUT_DIR/references/layer1.log"
+  write_checksum golden
   while IFS= read -r preset; do
     select_problem "$preset"
     need_matlab_problem
@@ -731,8 +736,94 @@ cmd_references() {
     echo "=== $P_NAME: layer 3 (one recorded eSS search) ==="
     run_matlab "$VALIDATION/matlab" "gen_cost_replay('$out/settings.txt')" "$out/layer3.log" ||
       die "gen_cost_replay failed - see $out/layer3.log"
+    [ -z "$preset" ] || write_checksum "$P_NAME"
   done < <(problem_list)
   echo "References rewritten under $VALIDATION/references; review them with: git -C $C_REPO status --short validation"
+}
+
+# ---------------------------------------------------------------- checksums --
+#
+# One sha256 per reference over the .m files it was generated with: golden over
+# CUQDyn1_Plus/src and validation/matlab, a problem over those, MEIGO and its
+# MATLAB directory. Carriage returns are dropped, so a Windows checkout agrees.
+
+CHECKSUMS="$VALIDATION/references/matlab_checksums.txt"
+
+hash_dir() {
+  # hash_dir <dir> <label>: one "sha256  <label>/<path>" line per .m file
+  local f
+  (cd "$1" && find . -type f -name '*.m' | LC_ALL=C sort) | while IFS= read -r f; do
+    printf '%s  %s\n' "$(tr -d '\r' <"$1/$f" | sha256sum | cut -d' ' -f1)" "$2/${f#./}"
+  done
+}
+
+code_checksum() {
+  # code_checksum golden | <name>: the latter after select_problem
+  local d
+  for d in "$MATLAB_REPO/src" "$VALIDATION/matlab"; do
+    [ -d "$d" ] || die "MATLAB directory not found: $d"
+  done
+  if [ "$1" != golden ]; then
+    [ -d "$MEIGO" ] || die "MEIGO not found: $MEIGO"
+    need_matlab_problem
+  fi
+  {
+    hash_dir "$MATLAB_REPO/src" CUQDyn1_Plus/src
+    hash_dir "$VALIDATION/matlab" validation/matlab
+    if [ "$1" != golden ]; then
+      hash_dir "$MEIGO" MEIGO64
+      hash_dir "$P_MATLAB" "$P_KIND/$P_MATLAB_DIR"
+    fi
+  } | sha256sum | cut -d' ' -f1
+}
+
+write_checksum() {
+  # write_checksum <name>: record the code <name> was just generated with;
+  # the SLURM jobs of one call share the file, hence the lock
+  local sum
+  sum="$(code_checksum "$1")"
+  (
+    flock 9 || true
+    {
+      echo "# sha256 of the MATLAB code each reference comes from"
+      echo "# (written by run_validation.sh references, checked by run_validation.sh checksums)"
+      {
+        if [ -f "$CHECKSUMS" ]; then awk -v n="$1" '!/^#/ && NF && $1 != n' "$CHECKSUMS"; fi
+        echo "$1 $sum"
+      } | LC_ALL=C sort
+    } >"$CHECKSUMS.tmp.$$"
+    mv "$CHECKSUMS.tmp.$$" "$CHECKSUMS"
+  ) 9>"$OUTPUT_DIR/references/.checksums.lock"
+}
+
+check_checksum() {
+  # check_checksum <name> <hint>: 0 when the code is the recorded one
+  local want got
+  want="$(awk -v n="$1" '$1 == n { print $2 }' "$CHECKSUMS")"
+  got="$(code_checksum "$1")"
+  if [ -z "$want" ]; then
+    echo "$1: no checksum recorded - $2"
+    return 1
+  elif [ "$want" != "$got" ]; then
+    echo "$1: the MATLAB code changed since its references were generated - $2"
+    return 1
+  fi
+  echo "$1: ok"
+}
+
+cmd_checksums() {
+  local status=0
+  [ -f "$CHECKSUMS" ] || die "not found: $CHECKSUMS"
+  # The copies in the C repository unless given.
+  [ -n "$MATLAB_REPO" ] || MATLAB_REPO="$C_REPO/CUQDyn1_Plus"
+  [ -n "$CUQDYN_REPO" ] || CUQDYN_REPO="$C_REPO/CUQDyn/Matlab"
+  check_checksum golden "regenerate: $SELF references" || status=1
+  while IFS= read -r preset; do
+    [ -n "$preset" ] || continue
+    select_problem "$preset"
+    check_checksum "$P_NAME" "regenerate: $SELF references --problem=$P_NAME" || status=1
+  done < <(problem_list)
+  exit "$status"
 }
 
 # ------------------------------------------------------------------- report --
@@ -771,6 +862,7 @@ main() {
   case "$COMMAND" in
   build) cmd_build ;;
   references) cmd_references ;;
+  checksums) cmd_checksums ;;
   report) cmd_report ;;
   layer)
     if [ "$LAYER" = 1 ]; then

@@ -94,6 +94,15 @@ endforeach()
 
 set_tests_properties(layer1_golden PROPERTIES SKIP_RETURN_CODE 77)
 
+# --- the references still come from the MATLAB code in the repository ---
+
+add_test(
+    NAME references_matlab_checksums
+    COMMAND
+        bash ${VALIDATION_DIR}/run_validation.sh checksums
+        --c_repo=${PROJECT_SOURCE_DIR}
+)
+
 # --- layer 5: the C pipeline driven by MATLAB's MEIGO --------------------
 #
 # The CLI's own sources are compiled into pipeline_meigo together with
