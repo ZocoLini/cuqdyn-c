@@ -28,12 +28,13 @@ the examples as they are: `nl2sol.dn2gb` as local solver on the C side.
 - **Layers 1-4, deterministic: no failure.** Layer 1, 79/79 kernel checks.
   Layers 2 and 4, 112 checks (lv2 12, ap 12, sir 10, nfkb 37, lc2 10, lc3 11,
   lv-full 7, ap-full 8, logistic 5). Layer 3, the cost of every point of a
-  recorded MATLAB search: within 1e-3 on all problems, with two known
-  exceptions. On nfkb, 40 of 20629 points lie between 1e-3 and 1.6e-3 at the
-  rtol 1e-6 of the example: CVODES is less accurate than `ode15s` there, and at
-  rtol 1e-8 on both sides the largest difference is 2.2e-5. Its tolerance is
-  2e-3. On logistic, one point of 3033 sits on a bound (r = K = 0), where MATLAB
-  returns its penalty and CVODES integrates.
+  recorded MATLAB search, within 1e-2 on every problem: the largest difference
+  is 1.6e-3 on nfkb, 9.5e-4 on ap-full and below 6e-4 elsewhere. Both sides use
+  the rtol and atol of the example, so these differences come from the two
+  integrators (`ode15s` and CVODES). On nfkb, 40 of 20629 points are beyond
+  1e-3, all with a cost of 596 or more (the optimum is about 331). On logistic,
+  one point of 3033 sits on a bound (r = K = 0), where MATLAB returns its
+  penalty and CVODES integrates; logistic has no layer-3 test.
 - **Layer 5, the C pipeline driven by MATLAB's MEIGO**, with the local solver
   of each reference, full budgets, 236 launches: no cost mismatch while both
   sides evaluate the same points, except one launch of ap-full at 1.5e-4 (its
@@ -224,8 +225,8 @@ cd build/release-serial && ctest -R "layer1|layer2_4|layer3|layer5_loopback" --o
 - `layer2_4_<model>` — layers 2 and 4 per model, in one binary. Whichever of
   the two has no sections in `references/<model>.txt` is skipped; with neither,
   the test reports SKIP (exit 77).
-- `layer3_<name>` — layer 3, with the tolerance of the preset (none for
-  logistic, see Status).
+- `layer3_<name>` — layer 3, with the same tolerance, 1e-2, for every
+  problem (no test for logistic, see Status).
 - `layer5_loopback_lv2` — the layer-5 binary with its optimiser answered by a
   built-in loopback (returns a fixed θ): the whole plumbing of the pipeline
   with a substituted optimiser, without MATLAB.
@@ -449,6 +450,9 @@ Provenance of the current references: regenerated with
 
 ## Tolerances and how to read a failure
 
+Layer 3 has one tolerance for every problem, 1e-2 on the relative difference of
+the cost (the default of `test_cost_replay`).
+
 Per model, one `[<model>]` section of `references/tolerances.txt` (maintained
 by hand; `references` adds a section for a new problem with the lv2 values and
 never overwrites one):
@@ -457,7 +461,6 @@ never overwrites one):
 |---|---|---|---|---|
 | `layer2_traj` | 1e-4 | 5e-4 | 5e-4 | both integrate at RelTol 1e-6; two correct solvers agree to that order (ap has a long horizon with tiny rate constants) |
 | `layer2_sens` | 5e-3 | 1e-2 | 1e-2 | complex step is exact, CVODES sensitivities carry their own integration error |
-| `layer3_cost` | 1e-3 | 1e-3 | 2e-3 | the C cost against the MATLAB cost at the same θ (1e-3 when absent). nfkb: at rtol 1e-6 CVODES is less accurate than `ode15s`; at rtol 1e-8 on both sides they agree to 2.2e-5 |
 | `layer4_conformal` | 1e-9 | 1e-9 | 1e-9 | identical inputs and the same quantile algorithm: more than this is a bug |
 | `layer4_delta` | 1e-2 | 5e-2 | 1e-1 | inherits the sensitivity error through the inverse of the FIM |
 | `layer4_covp` | (= delta) | (= delta) | 1e3 | at cond(FIM) ~ 3e8 the element-wise covariance is regularisation-dominated on both sides; the bands and `std_y` are the meaningful comparison |

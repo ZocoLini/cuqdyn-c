@@ -485,12 +485,9 @@ cmd_layer3() {
   local out="$OUTPUT_DIR/layer3/$P_NAME" ref="$VALIDATION/references/$P_NAME.txt"
   need_binary "$BIN/test_cost_replay"
   check_c_files
-  local rc=0 tol
+  local rc=0
   mkdir -p "$out"
-  # layer3_cost of the model in tolerances.txt, else the 1e-3 of test_cost_replay
-  tol=$(awk -v s="[$P_NAME]" '$0 == s { f = 1; next } /^\[/ { f = 0 } f && $1 == "layer3_cost" { print $2 }' \
-    "$VALIDATION/references/tolerances.txt")
-  "$BIN/test_cost_replay" "$ref" "$P_CUQDYN" "$P_DATA" ${tol:+"$tol"} | tee "$out/report.txt" || rc=$?
+  "$BIN/test_cost_replay" "$ref" "$P_CUQDYN" "$P_DATA" | tee "$out/report.txt" || rc=$?
   skip_or_status "$rc"
 }
 

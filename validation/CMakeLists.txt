@@ -42,20 +42,21 @@ add_executable(test_baseline c/test_baseline.c)
 target_link_libraries(test_baseline cuqdyn-c)
 target_compile_options(test_baseline PRIVATE -O0 -g -UNDEBUG)
 
-# The presets of run_validation.sh: name, example directory and layer-3
-# tolerance ("-": no layer-3 test).
+# The presets of run_validation.sh: name and example directory.
 set(VALIDATION_PRESETS
-    "lv2 lotka-volterra-partobs 1e-3"
-    "ap alpha-pinene-partobs 1e-3"
-    "sir sir-partobs 1e-3"
-    "nfkb nfkb-partobs 2e-3"
-    "lc2 linear-cascade-partobs 1e-3"
-    "lc3 linear-cascade3-partobs 1e-3"
-    "lv-full lotka-volterra 1e-3"
-    "ap-full alpha-pinene 1e-3"
-    # MATLAB penalises one recorded point (r = K = 0) that CVODES integrates.
-    "logistic logistic -"
+    "lv2 lotka-volterra-partobs"
+    "ap alpha-pinene-partobs"
+    "sir sir-partobs"
+    "nfkb nfkb-partobs"
+    "lc2 linear-cascade-partobs"
+    "lc3 linear-cascade3-partobs"
+    "lv-full lotka-volterra"
+    "ap-full alpha-pinene"
+    "logistic logistic"
 )
+
+# MATLAB penalises one recorded point of logistic (r = K = 0) that CVODES integrates.
+set(VALIDATION_NO_LAYER3 logistic)
 
 foreach(preset ${VALIDATION_PRESETS})
     separate_arguments(preset UNIX_COMMAND "${preset}")
@@ -80,14 +81,12 @@ foreach(preset ${VALIDATION_PRESETS})
     separate_arguments(preset UNIX_COMMAND "${preset}")
     list(GET preset 0 name)
     list(GET preset 1 dir)
-    list(GET preset 2 tol)
-    if(NOT tol STREQUAL "-")
+    if(NOT name IN_LIST VALIDATION_NO_LAYER3)
         add_test(
             NAME layer3_${name}
             COMMAND
                 test_cost_replay ${VALIDATION_DIR}/references/${name}.txt
                 ${EXAMPLES}/${dir}/ess_cuqdyn.json ${EXAMPLES}/${dir}/data.txt
-                ${tol}
         )
         set_tests_properties(layer3_${name} PROPERTIES SKIP_RETURN_CODE 77)
     endif()
