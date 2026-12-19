@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <mpi.h>
 #include <error/def_errors.h>
+#include <output/sacess_log.h>
 #include <float.h>
 #include <string.h>
 
@@ -69,10 +70,7 @@ void charge_island_size(experiment_total *exp1, int *tam, int *NP, int *NM, int 
         }
 
         if (*tam < size) {
-            if (idp == 0) {
-                perror(error6);
-            }
-            exit(6);
+            sacess_fatal("the population of each process is too small: %d", *tam);
         }
 	*tam = 40;
         *NP = 40;
@@ -87,10 +85,7 @@ void charge_island_size(experiment_total *exp1, int *tam, int *NP, int *NM, int 
             *NM = 1;
         }
         if (*tam < size) {
-            if (idp == 0) {
-                perror(error6);
-            }
-            exit(6);
+            sacess_fatal("the population of each process is too small: %d", *tam);
         }
     }
     
@@ -175,8 +170,7 @@ int createtopology_(void *exp_){
         
     }
     else {
-        perror(error4);
-        exit(4);
+        sacess_fatal("unknown parallel topology");
     }
     
     return 1;

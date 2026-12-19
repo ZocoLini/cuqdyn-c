@@ -1,6 +1,10 @@
 use crate::config::{CuqdynConfigRs, Invalid};
 use fee::{prelude::*, EmptyResolver, IVRpn, IndexedResolver};
 use std::env;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Prints the derivatives that are not finite. The C side turns it on in debug builds.
+pub static DEBUG_LOG: AtomicBool = AtomicBool::new(false);
 
 pub trait Model {
     fn eval(&mut self, t: f64, y: &[f64], ydot: &mut [f64], p: &[f64]);
@@ -196,13 +200,15 @@ impl Model for GenericModel<'_> {
                     .parse()
                     .unwrap_or(0.0);
 
-                eprintln!(
-                    "Expression {} evaluated to {} with params {:?}, setting to default value {}",
-                    i + 1,
-                    ydot[i],
-                    p,
-                    def
-                );
+                if DEBUG_LOG.load(Ordering::Relaxed) {
+                    eprintln!(
+                        "Expression {} evaluated to {} with params {:?}, setting to default value {}",
+                        i + 1,
+                        ydot[i],
+                        p,
+                        def
+                    );
+                }
 
                 ydot[i] = def;
             }

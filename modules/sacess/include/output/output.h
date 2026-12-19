@@ -5,25 +5,19 @@ void printdescartsolution_(void *,  double *, int  *);
 void printinititeration_(void *,  int *, double *);
 void printlsinitlog_(void *, double * );
 void printlocalsolverinsert_(void *, double *, double *, int *, int * );
-void printinitlocalsolverinsert_(void *, double *, double *, int * );
 void printlsendlog_(void *, double *, double *, long *);
 #ifdef MPI
 void printmasterocurrencesend_(void *, int *, int  *, int *, int *, int *, double * );
 #endif
 void printcomparenewsolutionmasterlog_(void *, double *, double *, double *, double *, double * );
-void printputmasterlog_(void *, double *, double *, int * );
-void printputcheckmasterlog_(void *, double *new, double * );
 void printreturnselectsolution_(void *,  double *, double *, double *, int * );
 void printcheckvtr_(void *,  double *, long *,  double *, double * );
 void printrecvmasterlog_(void *,  double *, double *, double *, int * ) ;
 void printputmasterendlog_(void *,  double *, double *, int* ) ;
 void printrefset_(void *, double *, int *, double *, int * ) ;
-void printrestart_(void *,  double * ) ;
-void printrestartslave_(void *,  double * );
 void printreplaceslavelog_(void *, double *, double *, int * );
 void printreceivedslave_(void *, double *, double *) ;
 void printdiscardreceivedslave_(void *, double *, double *, double * );
-void printdiscardreceivedslave2_(void *, double *, double *, double * );
 void printcomenewsolutionslavelog_(void *, double *new, double *, double *, double * ) ;
 void printfinalsendslavelog_(void *, double *new, double * ) ;
 void printiteration_(void *, int *, double *, long *, double *);

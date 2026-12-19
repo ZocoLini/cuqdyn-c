@@ -4,6 +4,7 @@ MODULE modcess
     USE scattersearchfunctions
     USE localsolver
     USE parallelscattersearchfunctions
+    USE sacess_logging
 #ifdef MPI
    
         
@@ -15,6 +16,9 @@ CONTAINS
         USE common_functions
         USE qsort_module   
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         TYPE(local_solver_help_vars) :: local_solver_var
         TYPE(time_ess) :: time
         TYPE(algorithm_common_vars) :: common_vars
@@ -204,9 +208,12 @@ CONTAINS
         
         if ((opts1%useroptions%iterprint .eq. 1) .AND. (common_vars%idp .NE. 0)) then
                 cputime1 = calctimeMPI(exp1,time%starttime)
-                WRITE(*, '(A14, I3, A26, I10, A8, D25.10, A10, F12.2, A11, E10.1)') "[PROCESSOR ID=", &
-                    common_vars%idp, "] Initial Pop: NFunEvals: ", nfuneval, &
-                    " Bestf: ", fbest(1), " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, I0, A, D25.10, A, F12.2, A, E10.1)') &
+                    "Initial Pop: NFunEvals: ", nfuneval, " Bestf: ", fbest(1), &
+                    " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
+                CALL log_info(logmsg)
+#endif
         endif    
         
 
@@ -320,8 +327,10 @@ CONTAINS
 
             cputime1 = calctimeMPI(exp1,time%starttime)
             if ((common_vars%idp .EQ. 0).AND. (opts1%useroptions%iterprint .eq. 1)) then
-                print * , ""
-                WRITE (*, '(A45,F10.2)') "[MASTER] START MIGRATION OPERATIONS. CPUTime:", cputime1 
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, F10.2)') "START MIGRATION OPERATIONS. CPUTime: ", cputime1
+                CALL log_debug(logmsg)
+#endif
             end if
             if (stopfin .NE. 1 ) then
                 ALLOCATE(xbestg (common_vars%nvar, common_vars%NPROC ))
@@ -358,11 +367,13 @@ CONTAINS
                 if (common_vars%idp .EQ. 0 ) then
                     if ((common_vars%idp .EQ. 0).AND. (opts1%useroptions%iterprint .eq. 1)) then
                         cputime1 = calctimeMPI(exp1,time%starttime)
-                        WRITE (*, '(A49)') "[MASTER] BCAST THE BEST SOLUTIONS FOR EACH SLAVE:" 
+#ifdef SACESS_LOG_ENABLED
+                        CALL log_debug("BCAST THE BEST SOLUTIONS FOR EACH SLAVE:")
                         do jj=2,common_vars%NPROC
-                            WRITE (*, '(A15, I3, A6, F15.4)') "      SLAVE ID=", jj-1 ," - FX=", fbestg(jj)
-                            
+                            WRITE (logmsg, '(A, I0, A, F15.4)') "SLAVE ID=", jj-1, " - FX=", fbestg(jj)
+                            CALL log_debug(logmsg)
                         end do
+#endif
                     end if
                                 
                     DEALLOCATE(servector)
@@ -439,7 +450,10 @@ CONTAINS
             cputime1 = calctimeMPI(exp1,time%starttime)
             !CALL printgant(exp1,cputime1,3)    
             if ((common_vars%idp .EQ. 0).AND. (opts1%useroptions%iterprint .eq. 1)) then
-                WRITE (*, '(A43,F10.2)') "[MASTER] END MIGRATION OPERATIONS. CPUtime:", cputime1             
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, F10.2)') "END MIGRATION OPERATIONS. CPUtime: ", cputime1
+                CALL log_debug(logmsg)
+#endif
             end if
         endif
         mig = 0

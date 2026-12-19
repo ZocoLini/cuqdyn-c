@@ -6,6 +6,7 @@ MODULE modessm
     USE scattersearchfunctions
     USE localsolver
     USE parallelscattersearchfunctions
+    USE sacess_logging
 #ifdef MPI 
        
 CONTAINS
@@ -18,6 +19,9 @@ CONTAINS
         USE qsort_module
         
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         TYPE(local_solver_help_vars) :: local_solver_var        
         TYPE(time_ess) :: time
         TYPE(algorithm_common_vars) :: common_vars
@@ -197,9 +201,12 @@ CONTAINS
 !-------------------------------------------------------------------------------------------------------!         
         if (opts1%useroptions%iterprint .eq. 1) then
                 cputime1 = calctimeMPI(exp1,time%starttime)
-                WRITE(*, '(A14, I3, A26, I10, A8, D25.10, A10, F12.2, A11, E10.1)') "[PROCESSOR ID=", &
-                    common_vars%idp, "] Initial Pop: NFunEvals: ", nfuneval, &
-                    " Bestf: ", fbest(1), " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, I0, A, D25.10, A, F12.2, A, E10.1)') &
+                    "Initial Pop: NFunEvals: ", nfuneval, " Bestf: ", fbest(1), &
+                    " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
+                CALL log_info(logmsg)
+#endif
         endif
         
         ! Create the results with the first values
@@ -374,11 +381,12 @@ CONTAINS
           
             if ((opts1%useroptions%iterprint .eq. 1) .AND.( MOD(common_vars%iter,10).EQ. 1) ) then
                 cputime1 = calctimeMPI(exp1,time%starttime)
-                WRITE(*, '(A13, I3, A16, I10, A12, I10, A8, F25.10, A10, F12.2, A12, E10.1)') &
-                "[PROCESSOR ID=", common_vars%idp, &
-                "] - Iterations: ", common_vars%iter,&             
-                " NFunEvals: ", nfuneval, & 
-                " Bestf: ", fbest(1), " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, I0, A, I0, A, F25.10, A, F12.2, A, E10.1)') &
+                    "Iterations: ", common_vars%iter, " NFunEvals: ", nfuneval, &
+                    " Bestf: ", fbest(1), " CPUTime: ", cputime1, " variance: ", variance_vector(refset%fpen)
+                CALL log_debug(logmsg)
+#endif
             end if              
          
             CALL printiterationcesslog( exp1, fbest(1), nfuneval, cputime1, common_vars%iter)

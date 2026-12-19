@@ -101,6 +101,8 @@ CuqdynConf *get_cuqdyn_conf(CuqDynContext context);
 /// Optimiser settings for sacess, borrowed from the context. NULL for a NULL context.
 const struct SacessConf *get_sacess_conf(CuqDynContext context);
 void eval_f_exprs(double t, double *y, double *ydot, double *params, CuqDynContext context);
+/// Turns the debug messages of cuqdyn-rs on (non-zero) or off, the default.
+void cuqdyn_rs_set_debug_log(int on);
 /// Copy at most n field offsets into offsets and return the struct size.
 size_t sacess_conf_layout(size_t *offsets, size_t n);
 size_t cuqdyn_conf_layout(size_t *offsets, size_t n);

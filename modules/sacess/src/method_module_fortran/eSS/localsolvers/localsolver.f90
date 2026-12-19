@@ -7,6 +7,7 @@ MODULE localsolver
     USE qsort_module
     USE funcevalinterface
     USE dhc_mod
+    USE sacess_logging
 CONTAINS
 ! ----------------------------------------------------------------------
 ! SUBROUTINES build_aux_local_search
@@ -254,6 +255,9 @@ CONTAINS
    SUBROUTINE ssm_local_filters(exp1, problem1, fitnessfunction, opts1,local_solver_var, common_vars, results, time, &
                     childset,xbest,fbest,numeval,fbest_lastiter,refset,refset_change,centercriteria) 
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         TYPE(algorithm_common_vars) :: common_vars
         TYPE(time_ess) :: time        
         TYPE(local_solver_help_vars), INTENT(INOUT) :: local_solver_var
@@ -412,9 +416,6 @@ CONTAINS
         end if 
         
         if ( opts1%useroptions%iterprint .eq. 1 ) then
-            if ( opts1%localoptions%solver == 'n2sol' ) then
-                write (*,*)  idp, "Call local solver: Nl2sol - INPUT: Initial point function value: [", f0, "]"
-            end if
 #ifdef MPI            
             ! The logs it writes to exist only in the parallel methods; the
             ! sequential eSS can run in an MPI build too.
@@ -436,8 +437,11 @@ CONTAINS
 #endif
 #endif 
         
-#ifndef MPI
-        WRITE (*, '(A33,F25.10)') 'Call to local solver. Input Fx:', f0        
+#ifdef SACESS_LOG_ENABLED
+        if (common_vars%parallel .EQ. 0) then
+            WRITE (logmsg, '(A33,F25.10)') 'Call to local solver. Input Fx:', f0
+            CALL log_debug(logmsg)
+        end if
 #endif        
         last_evals = numeval 
         CALL call_local_solver(problem1,exp1,opts1,fitnessfunction, x, fval,common_vars%NPROC,numeval,centercriteria, &
@@ -466,8 +470,12 @@ CONTAINS
             if (common_vars%parallel .EQ. 1) then
                 CALL printlsendlog( exp1, fval, time%localsolvertime, last_evals )
             end if
-#else 
-            WRITE (*, '(A31,F25.10)') 'Stop local solver. Output Fx:', fval  
+#endif
+#ifdef SACESS_LOG_ENABLED
+            if (common_vars%parallel .EQ. 0) then
+                WRITE (logmsg, '(A31,F25.10)') 'Stop local solver. Output Fx:', fval
+                CALL log_debug(logmsg)
+            end if
 #endif            
         end if
         

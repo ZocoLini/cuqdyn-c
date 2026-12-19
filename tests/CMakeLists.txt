@@ -26,6 +26,7 @@ foreach(
     test_context_and_config
     test_example_configs
     test_config_errors
+    test_sacess_log
 )
     add_executable(${test_name} ${test_name}.c)
     target_link_libraries(${test_name} cuqdyn-c)
@@ -77,6 +78,13 @@ target_link_options(
 if(NOT CUQDYN_MPI)
     target_link_options(test_nl2sol PRIVATE "LINKER:--wrap=obj_jacobian")
 endif()
+
+# test_sacess_log checks the log output of the build it is in, so it sees the
+# same switch as sacess.
+target_compile_definitions(
+    test_sacess_log
+    PRIVATE $<$<CONFIG:Debug>:SACESS_LOG_ENABLED>
+)
 
 add_test(
     NAME test_module_version

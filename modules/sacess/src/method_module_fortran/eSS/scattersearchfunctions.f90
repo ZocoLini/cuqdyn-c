@@ -6,6 +6,7 @@ MODULE scattersearchfunctions
     USE common_functions
     USE qsort_module
     USE funcevalinterface
+    USE sacess_logging
 CONTAINS
     
     
@@ -170,9 +171,7 @@ CONTAINS
         
             
         IF ((opts1%useroptions%maxeval < 0) .AND. (opts1%useroptions%maxtime < 0)) THEN
-            PRINT *, 'WARNING:Either opts.maxeval or opts.maxtime must be defined as a stop criterion '
-            PRINT *, 'Define any of these options and rerun '
-            CALL EXIT(status)
+            CALL fatal_error('either maxeval or maxtime must be defined as a stop criterion')
         ELSE
             IF (opts1%useroptions%maxeval < 0) THEN
                 opts1%useroptions%maxeval = INT(1e12, KIND = C_LONG_LONG)
@@ -981,6 +980,9 @@ CONTAINS
 ! ----------------------------------------------------------------------     
     SUBROUTINE calc_dim_refset(dim_refset, nvar, iterprint,idp, NPROC) 
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         INTEGER, INTENT(INOUT) :: dim_refset
         INTEGER, INTENT(IN) :: nvar, iterprint, idp, NPROC
         REAL(KIND = SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)) :: nnn(2), nn(1),polim(3)
@@ -1001,15 +1003,19 @@ CONTAINS
             !if ((iterprint .EQ. 1) .AND. (idp .EQ. 0)) then
             !    print *, "Refset size automatically calculated:", dim_refset, nvar
             !end if            
-#else
+#elif defined(SACESS_LOG_ENABLED)
             if (iterprint .EQ. 1) then
-                print *, "Refset size automatically calculated:", dim_refset, nvar
+                WRITE(logmsg, *) "Refset size automatically calculated:", dim_refset, nvar
+                CALL log_info(logmsg)
             end if
 #endif
         else 
+#ifdef SACESS_LOG_ENABLED
             if (iterprint .EQ. 1) then
-                print *, "Refset size :", dim_refset
+                WRITE(logmsg, *) "Refset size :", dim_refset
+                CALL log_info(logmsg)
             end if            
+#endif
         end if
     END SUBROUTINE calc_dim_refset
     
@@ -1020,6 +1026,9 @@ CONTAINS
 ! ----------------------------------------------------------------------      
     SUBROUTINE calc_ndiverse(ndiverse, nvar, iterprint,idp)
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         INTEGER, INTENT(INOUT) :: ndiverse
         INTEGER, INTENT(IN) :: nvar, iterprint,idp
         
@@ -1029,9 +1038,10 @@ CONTAINS
         !    if ((iterprint .EQ. 1) .AND. (idp .EQ. 0)) then
         !        print *, "Number of diverse solutions automatically calculated::", ndiverse
         !    end if
-#else            
+#elif defined(SACESS_LOG_ENABLED)
             if (iterprint .EQ. 1) then
-                print *, "Number of diverse solutions automatically calculated::", ndiverse
+                WRITE(logmsg, *) "Number of diverse solutions automatically calculated:", ndiverse
+                CALL log_info(logmsg)
             end if
 #endif
         end if
@@ -2708,9 +2718,7 @@ CONTAINS
         INTEGER, INTENT(INOUT) :: st
         ! Check if bounds have the same dimension   CHECKBOUNDS
         if (size(problem1%XU) .NE. size(problem1%XL)) then
-            PRINT *, "Upper and lower bounds have different dimension!!!!"
-            PRINT *, "EXITING"
-            CALL EXIT(st)
+            CALL fatal_error("upper and lower bounds have different dimensions")
         end if
         ! ..   
     END SUBROUTINE checkbounds
@@ -2828,18 +2836,14 @@ CONTAINS
         if (opts1 % localoptions % empty .eq. 0) then
             if (nconst .EQ. 1) then
                 if (opts1 % localoptions % extrap % empty .eq. 0) then
-                    PRINT *, "For constrained problems the objective function must have at least 2 output arguments \n"
-                    PRINT *, "EXITING"
-                    CALL EXIT(status)
+                    CALL fatal_error("for constrained problems the objective function must have at least 2 outputs")
                 end if
             end if
 
             ! --- CHECK THE PARAMETERS OF THE LOCAL SOLVER N2FB (PENDING)
             if ((opts1 % localoptions % solver .EQ. 'nf2b') .OR. (opts1 % localoptions % solver .EQ. 'dnf2b')) then
                 if (opts1 % localoptions % extrap % empty .eq. 0) then
-                    PRINT *, "nf2d or dnf2b require 3 output arguments\n"
-                    PRINT *, "EXITING"
-                    CALL EXIT(status)
+                    CALL fatal_error("nf2b and dnf2b need an objective function with 3 outputs")
                 else
                     !CALL random_Vector_SEED(randomV, nvar, problem1%XL, problem1%XU)
                 end if
@@ -2856,6 +2860,9 @@ CONTAINS
         cputime3, nconst, nvar,local_solver_var,idp)
         USE localsolver
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         TYPE(C_PTR), INTENT(INOUT) :: exp1
         TYPE(C_FUNPTR), INTENT(INOUT) :: fitnessfunction       
         TYPE(resultsf), INTENT(INOUT) :: results
@@ -2886,11 +2893,14 @@ CONTAINS
                     X0 = xbest
                     F0 = fbest(1)
                     
+#ifdef SACESS_LOG_ENABLED
                     if  (opts1%useroptions%iterprint .eq. 1 ) then
-                        WRITE (*,'(A10, I3, A33, A5)')    '[SLAVE ID=', idp,'] Final local refinement with  : ', &
-                                opts1%localoptions%solver 
-                        WRITE (*,'(A10, I3, A33, F25.10)')'(SLAVE ID=', idp,'] Initial point function value : ', F0
+                        WRITE (logmsg,'(A, A)') 'Final local refinement with: ', TRIM(opts1%localoptions%solver)
+                        CALL log_info(logmsg)
+                        WRITE (logmsg,'(A, F25.10)') 'Initial point function value: ', F0
+                        CALL log_info(logmsg)
                     end if
+#endif
                     nevals=0
                     CALL call_local_solver(problem1, exp1,opts1,fitnessfunction, X0, F0, NPROC,nevals,1,local_solver_var)
                     outfunct = ssm_evalfc(exp1,fitnessfunction, X0 ,problem1, opts1, nconst,0)
@@ -2906,9 +2916,12 @@ CONTAINS
                         end if
                     end if
                 
+#ifdef SACESS_LOG_ENABLED
                     if ( opts1%useroptions%iterprint .eq. 1 ) then
-                        WRITE (*,'(A10, I3, A33, F25.10)')'[SLAVE ID=', idp,'] Local solution function value: ', F0
+                        WRITE (logmsg,'(A, F25.10)') 'Local solution function value: ', F0
+                        CALL log_info(logmsg)
                     end if
+#endif
             
                 end if
             end if

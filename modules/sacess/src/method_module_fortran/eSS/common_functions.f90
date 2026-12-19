@@ -1,5 +1,6 @@
 MODULE common_functions
     USE scattersearchtypes
+    USE sacess_logging
     CONTAINS
     
     
@@ -61,6 +62,9 @@ MODULE common_functions
 
         SUBROUTINE slave_information(exp1, idp, dim_refset, ndiverse, MODE)
             IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+            CHARACTER(LEN=512) :: logmsg
+#endif
             TYPE(C_PTR), INTENT(INOUT) :: exp1
             INTEGER, INTENT(IN) :: idp, dim_refset, ndiverse, MODE
             
@@ -68,14 +72,18 @@ MODULE common_functions
             CALL mpibarrieress(exp1)            
 #endif
             if (idp .NE. 0) then
-                WRITE(*, '(A10, I3, A20, I4, A15, I5)') "ID SLAVE: ", idp, &
-                         "Refset size:", dim_refset , "ndiverse:", ndiverse
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, I0, A, I0)') "Refset size: ", dim_refset, " ndiverse: ", ndiverse
+                CALL log_info(logmsg)
+#endif
             end if
             
             if (MODE .EQ. 1) then
                 if (idp .EQ. 0) then
-                WRITE(*, '(A10, I3, A20, I4, A15, I5)') "ID SLAVE: ", idp, &
-                         "Refset size:", dim_refset , "ndiverse:", ndiverse
+#ifdef SACESS_LOG_ENABLED
+                WRITE(logmsg, '(A, I0, A, I0)') "Refset size: ", dim_refset, " ndiverse: ", ndiverse
+                CALL log_info(logmsg)
+#endif
                 end if                
             end if
             
@@ -92,9 +100,7 @@ MODULE common_functions
         SUBROUTINE optimization_begins(idp) 
             INTEGER, INTENT(INOUT) :: idp
             if (idp .EQ. 0 ) then
-                print *, ""
-                WRITE(*, '(A51)') "************ OPTIMIZATION BEGINS ******************"
-                print *, ""
+                CALL log_info("OPTIMIZATION BEGINS")
             end if
         END SUBROUTINE optimization_begins
         
@@ -105,22 +111,18 @@ MODULE common_functions
             INTEGER, INTENT(IN) :: fin
 
             if (idp .EQ. 0) then
-                print *, ""
-                WRITE(*, '(A51)') "************ RESULTS ******************************"
-                print *, ""
                 
                    if (fin .eq. 1) then
-                       WRITE(*, '(A67)') "[PROGRAM FINISHED] Maximum number of function evaluations achieved."
+                       CALL log_info("PROGRAM FINISHED: Maximum number of function evaluations achieved.")
                    else if ( fin .eq. 2) then
-                       WRITE(*, '(A55)') "[PROGRAM FINISHED] Maximum computation time achieved."                    
+                       CALL log_info("PROGRAM FINISHED: Maximum computation time achieved.")
                    else if ( fin .eq. 3) then     
-                       WRITE(*, '(A51)') "[PROGRAM FINISHED] Desired function value achieved."
+                       CALL log_info("PROGRAM FINISHED: Desired function value achieved.")
                    else if ( fin .eq. 4) then
-                       WRITE(*, '(A52)') "[PROGRAM FINISHED] Optimization stopped by the user."
+                       CALL log_info("PROGRAM FINISHED: Optimization stopped by the user.")
                    else if ( fin .eq. 5) then
-                       WRITE(*, '(A80)') "[PROGRAM FINISHED] Maximum number of iterations without significant improvement."
+                       CALL log_info("PROGRAM FINISHED: Maximum number of iterations without significant improvement.")
                    end if
-                print *, ""
             endif
             
             
@@ -133,11 +135,17 @@ MODULE common_functions
             REAL(KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D)), DIMENSION(:), ALLOCATABLE :: seed
             INTEGER, INTENT(IN) :: id
             TYPE(C_PTR), INTENT(INOUT) :: exp1
+#ifdef SACESS_LOG_ENABLED
+            CHARACTER(LEN=512) :: logmsg
+#endif
                     
             counterseed = returnseedcounter(exp1)
             ALLOCATE( seed(counterseed))
             CALL returnseed(exp1, seed)
-            WRITE(*, '(A2, I4, A25, F25.1)') 'ID' , id, ' -- SEED RANDOM NUMBERS:', seed(1)
+#ifdef SACESS_LOG_ENABLED
+            WRITE(logmsg, '(A, I4, A, F25.1)') 'ID', id, ' -- SEED RANDOM NUMBERS:', seed(1)
+            CALL log_info(logmsg)
+#endif
             
 
             DEALLOCATE( seed)
@@ -465,8 +473,7 @@ MODULE common_functions
                 end if
             end do
         else
-            print *, "ERROR : array not allocated in findinteger"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in findinteger")
         end if
     end function
 
@@ -522,8 +529,7 @@ MODULE common_functions
                 DEALLOCATE(vectorout)
             end if
         else
-            print *, "ERROR : array not allocated in find_in_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in find_in_vector")
         end if
 
     END SUBROUTINE find_in_vector
@@ -581,8 +587,7 @@ MODULE common_functions
                 DEALLOCATE(vectorout)
             end if
         else
-            print *, "ERROR : array not allocated in find_in_vector_int"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in find_in_vector_int")
         end if
 
     END SUBROUTINE find_in_vector_int
@@ -609,8 +614,7 @@ MODULE common_functions
             end do
 
         else
-            print *, "ERROR : array not allocated in replace_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in replace_matrix")
         end if
         
 
@@ -649,8 +653,7 @@ MODULE common_functions
             DEALLOCATE(vectint)
 
         else
-            print *, "ERROR : array not allocated in nchoosek_fpar"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in nchoosek_fpar")
         end if
         
     END SUBROUTINE nchoosek_fpar
@@ -669,8 +672,7 @@ MODULE common_functions
             temp = vector1(num + 1:size(vector1))
             CALL MOVE_ALLOC(temp, vector1)
         else
-            print *, "ERROR : array not allocated in delete_values_vector_INT"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in delete_values_vector_INT")
         end if
 
     END SUBROUTINE delete_values_vector_INT
@@ -704,8 +706,7 @@ MODULE common_functions
             end do
             
         else
-            print *, "ERROR : array not allocated in randperm_int"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in randperm_int")
         end if
 
     END SUBROUTINE randperm_int
@@ -725,8 +726,7 @@ MODULE common_functions
             avg = REAL(SUM(vector1)/size(vector1), KIND=SELECTED_REAL_KIND(P=PRECISION_D,R=RANGE_D))
             variance = SUM((vector1 - avg)**2)/size(vector1)
         else
-            print *, "ERROR : array not allocated in variance_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in variance_vector")
         end if        
         
     END FUNCTION variance_vector
@@ -748,8 +748,7 @@ MODULE common_functions
             j = 1
             res = reshape((/ ((abs(vector1(i, j)), i = 1, DIMEN(1)), j = 1, DIMEN(2)) /), (/ DIMEN(1), DIMEN(2) /))
         else
-            print *, "ERROR : array not allocated in abs_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in abs_matrix")
         end if
         
     END FUNCTION abs_matrix    
@@ -778,8 +777,7 @@ MODULE common_functions
             end do
 
         else
-            print *, "ERROR : array not allocated in max_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in max_matrix")
         end if
               
         
@@ -821,8 +819,7 @@ MODULE common_functions
             
             !if (sizer .eq. 0 ) DEALLOCATE(res1)
         else
-            print *, "ERROR : array not allocated in compare_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_vector")
         end if
       
     END FUNCTION compare_vector   
@@ -869,8 +866,7 @@ MODULE common_functions
             !if ( size .eq. 0 ) DEALLOCATE(res1)
             
         else
-            print *, "ERROR : array not allocated in compare_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_matrix")
         end if
       
     END FUNCTION compare_matrix     
@@ -922,8 +918,7 @@ MODULE common_functions
             
             !if ( size .eq. 0 ) DEALLOCATE(res1)
         else
-            print *, "ERROR : array not allocated in compare_multiple_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_multiple_matrix")
         end if
       
     END FUNCTION compare_multiple_matrix     
@@ -983,8 +978,7 @@ MODULE common_functions
             
             !if ( size .eq. 0 ) DEALLOCATE(res1)
         else
-            print *, "ERROR : array not allocated in compare_multiple_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_multiple_matrix_int")
         end if
       
     END FUNCTION compare_multiple_matrix_int    
@@ -1029,8 +1023,7 @@ MODULE common_functions
             
             !if (sizer .eq. 0 ) DEALLOCATE(res1)
         else
-            print *, "ERROR : array not allocated in compare_multiple_vector"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in compare_multiple_vector")
         end if
 
     END FUNCTION compare_multiple_vector
@@ -1065,8 +1058,7 @@ MODULE common_functions
                 end if
             end do
         else
-            print *, "ERROR : array not allocated in row_one"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in row_one")
         end if
       
     END SUBROUTINE row_one    
@@ -1091,8 +1083,7 @@ MODULE common_functions
                 end if
             end do
         else
-            print *, "ERROR : array not allocated in index_of_ones"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in index_of_ones")
         end if
       
     END SUBROUTINE index_of_ones
@@ -1124,8 +1115,7 @@ MODULE common_functions
                 DEALLOCATE(res1)
             end if
         else
-            print *, "ERROR : array not allocated in reajust_index"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in reajust_index")
         end if
       
     END SUBROUTINE reajust_index    
@@ -1157,8 +1147,7 @@ MODULE common_functions
                 end do
             end do
         else
-            print *, "ERROR : array not allocated in index_of_ones_matrix"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in index_of_ones_matrix")
         end if
         
     END SUBROUTINE index_of_ones_matrix    
@@ -1187,8 +1176,7 @@ MODULE common_functions
             end do
         end do
         else 
-            print  *,"ERROR : array not allocated in return_values_matrix_index"
-            CALL EXIT(status)
+            CALL fatal_error("array not allocated in return_values_matrix_index")
         end if
         
         

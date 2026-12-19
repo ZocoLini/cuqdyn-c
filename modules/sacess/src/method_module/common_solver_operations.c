@@ -6,6 +6,7 @@
  * algorithms.
  */
 
+#include <output/sacess_log.h>
 #include <method_module/structure_paralleltestbed.h>
 #include <configuration.h>
 #include <stdlib.h>
@@ -124,7 +125,7 @@ void initrngrandomserial_(void *exp1_) {
     exp1[0].contadorseed = 1;
     long init_seed = seed == NULL ? time(NULL) * getpid() : atoi(seed);
     exp1[0].seed[0]  = (double) init_seed;
-    printf("SERIAL SEED %lf\n", exp1[0].seed[0]  );
+    SACESS_LOG_INFO("SERIAL SEED %lf", exp1[0].seed[0]);
     exp1[0].random = gsl_rng_alloc (gsl_rng_mt19937);
     gsl_rng_set (exp1[0].random , (unsigned long int) init_seed );
 }
@@ -709,8 +710,7 @@ void returnIndv(experiment_total exp1, double *v, int N, int D, double *best, in
     } else if (strcmp(exp1.par_st->SelectionPolicy, random) == 0) {
         returnRandom(v, N, D, best, sizeBest);
     } else {
-        perror(error1);
-        exit(2);
+        sacess_fatal("unknown selection policy: %s", exp1.par_st->SelectionPolicy);
     }
 
 
@@ -729,8 +729,7 @@ void replaceIndv(experiment_total exp1, double *v, int N, int D, double *worst, 
     } else if (strcmp(exp1.par_st->ReplacePolicy, random) == 0) {
         replaceRandom(v, N, D, worst, sizeBest);
     } else {
-        perror(error2);
-        exit(2);
+        sacess_fatal("unknown replacement policy: %s", exp1.par_st->ReplacePolicy);
     }
 }
 

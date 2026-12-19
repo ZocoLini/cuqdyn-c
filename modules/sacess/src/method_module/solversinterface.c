@@ -7,6 +7,7 @@
 
 
 #include <error/def_errors.h>
+#include <output/sacess_log.h>
 #include <method_module/eSS/parallel_functions_cooperative_eSS.h>
 #include <method_module/evaluationinterface.h>
 #include <method_module/structure_paralleltestbed.h>
@@ -26,17 +27,7 @@ int execute_Solver(experiment_total *exp1, result_solver *result, void *(*functi
     int isparallel;
     int error;
     long maxfunevals;
-    const char *systemsBiology = "systemBiology";
 
-// NEW: The MPI build fails with SEGFAULT due to this
-#ifndef MPI
-    if ((strcmp(exp1->methodScatterSearch->loptions->solver, "nl2sol") == 0) &&
-        (strcmp(exp1->test.bench.type, systemsBiology) != 0))
-    {
-        printf("WARNING: you are using nl2sol local solver. Remember you need define the residuals in the objective "
-               "function code.\n\n");
-    }
-#endif
     maxfunevals = (long) exp1->test.max_eval;
     // OLD:
     // if (is_parallel(*exp1))
@@ -121,9 +112,7 @@ int execute_parallel_solver(experiment_total *exp, result_solver *result, long m
     error = 0;
     int benchmark;
     benchmark = 0;
-    const char *systemsBiology;
 
-    systemsBiology = "systemBiology";
 
 #ifdef SACESS_OPENMP
 #pragma omp parallel
@@ -135,13 +124,6 @@ int execute_parallel_solver(experiment_total *exp, result_solver *result, long m
 
     if ((*exp).methodScatterSearch != NULL)
     {
-
-        if ((strcmp((*exp).methodScatterSearch->loptions->solver, "nl2sol") == 0) &&
-            (strcmp((*exp).test.bench.type, systemsBiology) != 0))
-        {
-            printf("WARNING: you are using nl2sol local solver. Remember you need define the residuals in the "
-                   "objective function code.\n\n");
-        }
 
         idsolver = getnumversion(exp);
         if (idsolver == 1)
@@ -156,8 +138,7 @@ int execute_parallel_solver(experiment_total *exp, result_solver *result, long m
             }
             else
             {
-                perror(error40);
-                exit(0);
+                sacess_fatal("the CeSS method needs more than one process");
             }
         }
         else if (idsolver == 2)
@@ -182,8 +163,7 @@ int execute_parallel_solver(experiment_total *exp, result_solver *result, long m
             }
             else
             {
-                perror(error39);
-                exit(0);
+                sacess_fatal("the saCeSS method needs more than one process");
             }
         }
         else if (idsolver == 4)

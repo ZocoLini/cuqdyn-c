@@ -14,6 +14,7 @@
 #include <input/input_module.h>
 #include <math.h>
 #include <method_module/structure_paralleltestbed.h>
+#include <output/sacess_log.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -148,6 +149,12 @@ int create_expetiment_struct(const SacessConf *conf, experiment_total *exptotal,
     exptotal->jacobian = NULL;
 
     exptotal->execution.idp = id;
+    int log_id = id;
+#ifdef MPI
+    // The id in comm is repeated in every group of processes
+    MPI_Comm_rank(MPI_COMM_WORLD, &log_id);
+#endif
+    sacess_log_set_process(log_id);
     exptotal->execution.NPROC = NPROC;
 #ifdef MPI
     exptotal->execution.comm = comm;
@@ -156,6 +163,8 @@ int create_expetiment_struct(const SacessConf *conf, experiment_total *exptotal,
 #endif
     exptotal->execution.file = (char *) calloc(300,sizeof(char));
 
+    // The buffer is broadcast with its fixed size, so the path must fit in it.
+    if (strlen(path) >= 1000) sacess_fatal("the output path is too long (%zu characters, at most 999)", strlen(path));
     exptotal->test.output_graph = (char *) calloc(1000, sizeof(char));
     strcpy(exptotal->test.output_graph,path);
     exptotal->test.output_path = (char *) calloc(1000, sizeof(char));

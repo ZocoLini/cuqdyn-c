@@ -6,6 +6,7 @@ MODULE dhc_mod
     USE scattersearchtypes
     USE common_functions
     USE funcevalinterface
+    USE sacess_logging
 CONTAINS
 
 
@@ -72,6 +73,9 @@ END SUBROUTINE check_bounds
 
 SUBROUTINE  dhc(problem1,exp1,opts1,fitnessfunction,X0,initsize,thres,budget,numeval,fx)
         IMPLICIT NONE
+#ifdef SACESS_LOG_ENABLED
+        CHARACTER(LEN=512) :: logmsg
+#endif
         TYPE(problem), INTENT(INOUT) :: problem1
         TYPE(opts), INTENT(INOUT) :: opts1
         TYPE(C_PTR), INTENT(INOUT) :: exp1
@@ -210,7 +214,12 @@ SUBROUTINE  dhc(problem1,exp1,opts1,fitnessfunction,X0,initsize,thres,budget,num
                 fx=fxv
                 x0=xv
               
-                if (opts1%localoptions%iterprint .EQ. 1) print *, "****Nevals:",numeval,"Fobj:",fx
+#ifdef SACESS_LOG_ENABLED
+                if (opts1%localoptions%iterprint .EQ. 1) then
+                    WRITE(logmsg, *) "****Nevals:",numeval,"Fobj:",fx
+                    CALL log_debug(logmsg)
+                end if
+#endif
                 if (iter==0) then
                     if (vvec .EQ. 1) then
                         u = u+v

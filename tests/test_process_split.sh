@@ -62,8 +62,25 @@ sed 's/"parallelization": {/&\n      "parallel_fits": 1,\n      "sacess_workers"
 expect "$FOUR" "$TMP/auto.json"
 grep -qF "Full-data fit: sequential eSS" "$TMP/log" || fail "the full-data fit does not run eSS"
 cp "$TMP/out$RUN/cuqdyn-results.txt" "$TMP/four.txt"
+# In debug builds the log names the process, also when every fit has its own group
+if grep -qF "[sacess]" "$TMP/log"; then
+  for p in 0 1 2 3; do
+    grep -qE "^\\[sacess\\] DEBUG p$p: *Call to local solver" "$TMP/log" || fail "no local solver message of process $p"
+  done
+fi
 expect "$FOUR" "$TMP/auto.json" -pf 4
 cmp "$TMP/four.txt" "$TMP/out$RUN/cuqdyn-results.txt" || fail "-pf 4 does not give the same results"
+# With output 1 every group writes its sacess files in its own folder
+sed 's/"output": 0/"output": 1/' "$TMP/auto.json" >"$TMP/output.json"
+expect "$FOUR" "$TMP/output.json" -pf 4
+for g in 0 1 2 3; do
+  [ -s "$TMP/out$RUN/group$g/sacess/convergence_id0.csv" ] || fail "group $g has no sacess files of its own"
+done
+# sacess builds its file names from the output path, however long it is
+LONG="$TMP/$(printf 'a-long-output-folder-name-%.0s' 1 2 3 4)"
+SACESS_SEED=1 "${CMD[@]}" solve -c "$TMP/output.json" -d "$EXAMPLE/data.txt" -o "$LONG" -sw 3 >"$TMP/log" 2>&1 ||
+  fail "the run with a long output path did not finish"
+[ -s "$LONG/sacess/percentage_id0.csv" ] || fail "no sacess files with a long output path"
 expect "$ONE" "$TMP/auto.json" -sw 3
 expect "$ONE" "$TMP/auto.json" --parallel-fits 1
 expect "$ONE" "$TMP/split.json"
